@@ -1,6 +1,11 @@
 # 保留原稿价值
 
-先看原始页面和上下文。已有 PPTX 可运行 `node RUNNER study original.pptx --out NEW_DIRECTORY --json`。从 study.json 按需查页序、对象边界、显式颜色和字体、组关系、文字、动画数量和 media 素材。坐标按宽 1600 等比换算。母版继承、主题引用、图表、组合旋转、裁切及特效需对照原稿确认。此命令不执行宏或联网取图。
+先看原始页面和上下文。用 `node RUNNER study original.pptx --out NEW_DIRECTORY --json` 只读分析，输出路径须尚未创建。无需整份读入 `study.json` 或另写解包脚本。
+
+1. 读 `index.json` 定位重点页、表格、图表、讲稿及警告。打开 `index.html` 按缩略图挑选素材。使用位置在 `media[].uses`，同一底图可能有不同取景。`vector` 指向 SVG，`fallback` 指向其位图。`crop.l/t/r/b` 是按原图宽高归一的四边裁切，负数表示向外扩展。
+2. 仅取所需的 `pages/sN.json`。对象框按宽 1600 等比折算。表格 `table.rows` 保留空格与换行，合并格按 `gridSpan/rowSpan` 和 `hMerge/vMerge` 解释，不重复抄写。表格网格尺寸单位为 EMU。
+3. 从 `chart.series[].points` 按 index 对齐分类与数值，先核对单位、分母和合计，再用[参数与布局](components.md)重建。只读标准图表缓存，未解析外部工作簿。缺缓存看 `warnings`，不得用零代替缺失值。明确区分原生图表、可改形状和截图。
+4. `notes` 取备注正文占位符，核对讲稿与正文是否矛盾。动画只统计一套兼容分支的预设，优先 Fallback。母版继承、主题、组合旋转、蒙版及叠放关系需看原稿确认。分析不执行宏，不联网取图。
 
 判断信息关系、阅读路径、核心图文关系、装饰功能、空间层叠、品牌记忆点和可复用素材。先列保留与改造项，再按用户目标定策略。
 
