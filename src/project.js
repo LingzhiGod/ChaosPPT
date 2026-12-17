@@ -128,7 +128,9 @@ export async function loadProject(root) {
   if (designs.length && !names.includes("deck.json")) {
     if (designs.length > 1) throw Error("Choose one design source: design.json or design.dsl");
     const file = designs[0];
-    const design = compileDesign(await readFile(await safeFile(root, file), "utf8"), file);
+    const source = await readFile(await safeFile(root, file), "utf8");
+    const design = compileDesign(source, file);
+    design.input = { file, source };
     return { root, manifest: validateManifest(design.manifest), design };
   }
   const manifest = validateManifest(

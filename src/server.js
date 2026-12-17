@@ -32,8 +32,29 @@ const mime = {
   ".mp4": "video/mp4",
   ".gif": "image/gif",
 };
-export async function projectFingerprint(root, files) {
+// HTML can request arbitrary project files at runtime. A declarative project
+// has a closed set of inputs, including assets inherited from masters or pages.
+export async function projectFingerprint(root, files, { project, boards = false, legacy = false } = {}) {
   const hash = createHash("sha256");
+  if (!legacy) {
+    const { design } = project ?? await loadProject(root);
+    if (design) {
+      const { file, source } = design.input;
+      const deps = new Set([file]);
+      for (const page of design.pages.values()) {
+        if (boards && page.slide.ref) deps.add(page.slide.ref);
+        for (const node of page.nodes) if (node.file) deps.add(node.file);
+      }
+      hash.update("design-v1");
+      for (const name of [...deps].sort()) {
+        const bytes = name === file ? source : await readFile(await safeFile(root, name));
+        const digest = createHash("sha256").update(bytes).digest("hex");
+        hash.update(JSON.stringify([name,digest]));
+        files?.set(name,digest);
+      }
+      return hash.digest("hex");
+    }
+  }
   async function walk(dir) {
     for (const name of (await readdir(dir)).sort()) {
       if (name.startsWith(".") || name === "node_modules" || name === "dist")

@@ -339,7 +339,7 @@ export async function buildProject(
   try {
     await lock.writeFile(String(process.pid));
     const files = incremental ? new Map() : undefined;
-    const fingerprint = await projectFingerprint(root, files);
+    const fingerprint = await projectFingerprint(root, files, {project, boards});
     temp = await mkdtemp(path.join(root, ".chaosppt-build-"));
     await mkdir(path.join(temp, "slides"));
     if (project.design && !formats.length) {
@@ -515,7 +515,7 @@ export async function buildProject(
       error.report = summary ? compactReport(report) : report;
       throw error;
     }
-    if ((await projectFingerprint(root)) !== fingerprint)
+    if ((await projectFingerprint(root, undefined, {boards})) !== fingerprint)
       throw new Error(
         "Project changed during build; retry after saving all source files",
       );
@@ -642,6 +642,7 @@ export async function buildProject(
       version: 1,
       engine: engineVersion,
       sourceFingerprint: fingerprint,
+      ...(project.design ? { inputScope: boards ? "design-boards" : "design" } : {}),
       ...(cache ? { previewCache: cache.common, reportHash: sha(reportBytes) } : {}),
       createdAt: new Date().toISOString(),
       size: project.manifest.size,

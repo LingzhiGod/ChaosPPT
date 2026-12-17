@@ -321,7 +321,9 @@ export async function verifyProject(root, { preview = false } = {}) {
     await readFile(path.join(directory, "build.json"), "utf8"),
   );
   check(
-    build.sourceFingerprint === (await projectFingerprint(p.root)),
+    build.sourceFingerprint === (await projectFingerprint(p.root, undefined, {
+      project:p, legacy:!build.inputScope, boards:build.inputScope==="design-boards",
+    })),
     "source changed since build",
   );
   const ids = new Set(build.slides.map((s) => s.id));
