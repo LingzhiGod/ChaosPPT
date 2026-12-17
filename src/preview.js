@@ -10,9 +10,10 @@ const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 export async function previewCache(project, files, temp, scale) {
   const { root, manifest } = project;
   const pages = new Set(manifest.slides.map(s => s.file));
+  const resources=page=>[...new Set(page.nodes.flatMap(n=>[n.file,...(n.resources??[])].filter(Boolean)))];
   const assets = new Set();
   if (project.design) for (const page of project.design.pages.values())
-    for (const n of page.nodes) if (n.file) assets.add(n.file);
+    for (const file of resources(page)) assets.add(file);
   if ([...assets].some(name => !files.has(name))) assets.clear();
   const shared = [...files].filter(([file]) => !pages.has(file) && !assets.has(file));
   const engine = await Promise.all([
@@ -40,7 +41,7 @@ export async function previewCache(project, files, temp, scale) {
   } catch { /* A missing or unreadable cache is a cold build. */ }
   function key(slide, browser) {
     const page = project.design?.pages.get(slide.id);
-    const inputs = page?.nodes.filter(n => n.file).map(n => [n.file, files.get(n.file)]);
+    const inputs = page && resources(page).map(file=>[file,files.get(file)]);
     return hash(JSON.stringify([common, browser.version(), page ? [page.html,page.slide,inputs] : files.get(slide.file),
       slide.master && files.get(manifest.masters[slide.master])]));
   }
@@ -158,6 +159,10 @@ export async function captureBoard(page, temp, project, image, options, boards) 
     steps.add(stage.step);
     stages.push(stage);
   }
+  for (const {step} of slide.expect??[]) if(step!=null&&!steps.has(step)) {
+    steps.add(step);
+    stages.push({step});
+  }
   for(const stage of stages) {
     const {file:ref,step}=stage;
     const label=step==null?"":" · "+step;
@@ -173,8 +178,8 @@ export async function captureBoard(page, temp, project, image, options, boards) 
           if(step>m.state().steps) throw Error("No reference step "+step);
           m.start();m.finishStep();
           for(let i=0;i<step;i++){m.next();m.finishStep();}
-          return [...document.querySelectorAll("[data-pptx-id]")].filter(e=>
-            getComputedStyle(e).visibility==="visible").map(e=>e.dataset.pptxId);
+          return [...document.querySelectorAll("[data-pptx-id],[data-pptx-group]")].filter(e=>
+            getComputedStyle(e).visibility==="visible").map(e=>e.dataset.pptxId||e.dataset.pptxGroup);
         },step);
         await writeFile(path.join(temp,actual),await page.screenshot(options));
         const style=await page.addStyleTag({content:'[data-pptx="text"],[data-pptx="text"] *,[data-design-kind="artwork"]{visibility:hidden!important}'});

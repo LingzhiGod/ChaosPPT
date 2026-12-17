@@ -264,8 +264,12 @@ export function describeDesign(design) {
       if (n.file) assets.push({
         slide:id, id:n.id, kind:n.kind, file:n.file, source:n.source, status:n.status ?? "reuse",
         text:n.text, unit:n.unit, fit:n.fit ?? (n.kind==="photo"?"cover":"contain"),
-        focus:n.focus, box:n.box, trim:n.visible,
+        focus:n.focus, box:n.box, trim:n.visible, plane:n.plane, region:n.region, slice:n.slice,
       });
+      for (const kind of ["texture","mask"]) if (n[kind]) {
+        const file=Object.hasOwn(deck.assets,n[kind])?deck.assets[n[kind]]:n[kind];
+        assets.push({slide:id,id:n.id,kind,file,box:n.box,plane:n.plane});
+      }
       if (n.motion || n.shared)
         lines.push("- " + n.id + " · " + (n.shared || n.motion.map(a=>a.effect).join(", ")));
     }

@@ -442,6 +442,7 @@ export function extractControls(specs) {
         sourceId: id,
         domId: e.dataset.chaospptExportId,
         bounds,
+        ...(e.dataset.designPlane ? { plane:e.dataset.designPlane } : {}),
         ...(e.dataset.designRole ? { role: e.dataset.designRole } : {}),
         ...(e.dataset.designMaster ? { master: e.dataset.designMaster } : {}),
         ...(e.dataset.designKind ? { designKind: e.dataset.designKind } : {}),

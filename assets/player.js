@@ -60,6 +60,7 @@ const getComputedStyleFrom = (e) =>
 const morphStyleKeys = [
   "color",
   "backgroundColor",
+  "boxShadow", "clipPath", "backgroundPosition", "backgroundSize",
   "fontSize",
   "fontWeight",
   "lineHeight",
@@ -88,6 +89,8 @@ function morphLeaf(layer, jobs, a, b, key, duration) {
   const finish = start + delta;
   const sameTree = (x, y) =>
     x.nodeName === y.nodeName &&
+    ["backgroundImage","maskImage","borderImageSource","backgroundBlendMode"].every(
+      prop=>getComputedStyleFrom(x)[prop]===getComputedStyleFrom(y)[prop]) &&
     x.childNodes.length === y.childNodes.length &&
     [...x.childNodes].every((n, i) =>
       n.nodeType === 1

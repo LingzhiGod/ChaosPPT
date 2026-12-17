@@ -33,7 +33,7 @@ Options:
   --format pdf,pptx,html Export formats (default: pdf,pptx)
   --motion-mode native  native (default) or static; PDF/PNG always authored static layout
   --keep-motion-groups  Preserve animated child nesting even if WPS drops child effects
-  --pptx-mode compatible  compatible (default) or editable (hybrid native objects)
+  --pptx-mode editable  editable (DSL/JSON default) or compatible (HTML default)
   --pdf-mode vector     vector (default) or raster
   --port 4173           Dev server port (default: auto)
   --help                Show this help
@@ -132,7 +132,7 @@ try {
       result = await buildProject(root, {
         formats: (v.format || "pdf,pptx").split(","),
         pdfMode: v["pdf-mode"] || "vector",
-        pptxMode: v["pptx-mode"] || "compatible",
+        pptxMode: v["pptx-mode"],
         motionMode: v["motion-mode"] || "native",
         keepMotionGroups: v["keep-motion-groups"],
         summary: v.summary,

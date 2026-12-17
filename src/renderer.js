@@ -305,7 +305,7 @@ export async function buildProject(
   {
     formats = [],
     pdfMode = "vector",
-    pptxMode = "compatible",
+    pptxMode,
     motionMode = "native",
     keepMotionGroups = false,
     incremental = false,
@@ -323,11 +323,12 @@ export async function buildProject(
     throw new Error("Supported export formats: pdf,pptx,html");
   if (!["vector", "raster"].includes(pdfMode))
     throw new Error("PDF mode must be vector or raster");
-  if (!["compatible", "editable"].includes(pptxMode))
+  if (pptxMode !== undefined && !["compatible", "editable"].includes(pptxMode))
     throw new Error("PPTX mode must be compatible or editable");
   if (!["native", "static"].includes(motionMode))
     throw new Error("Motion mode must be native or static");
   const project = await loadProject(root);
+  pptxMode ??= project.design && formats.includes("pptx") ? "editable" : "compatible";
   root = project.root;
   if (formats.includes("html") && !project.design && motionMode !== "static")
     throw Error("Live offline export requires design.dsl or design.json. For custom HTML use --motion-mode static.");

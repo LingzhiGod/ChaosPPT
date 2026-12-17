@@ -76,6 +76,8 @@ export function parseDSL(source) {
         const id = take(), key = op === "style" ? "styles" : "assets";
         if (Object.hasOwn(deck[key], id)) throw Error("Duplicate " + op + " " + id);
         deck[key][id] = op === "asset" ? take() : fields(args.splice(0));
+        if (op==="asset" && args.length)
+          deck.assets[id]={file:deck.assets[id],variants:fields(args.splice(0))};
         mark(key + "." + id);
       } else if (op === "page" || op === "master" || op === "component") {
         if (stack.length) throw Error("Close the previous group with end");

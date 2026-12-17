@@ -18,6 +18,22 @@ function resolve(v,env,stack=[]) {
 }
 
 export function templates(raw) {
+  // Flatten named variants to ordinary local assets before schema validation.
+  if (raw?.assets && Object.values(raw.assets).some(a=>a && typeof a==="object")) {
+    const assets=Object.create(null);
+    const add=(key,value)=>{
+      if(own(assets,key)) throw Error("Duplicate asset "+key);
+      assets[key]=value;
+    };
+    for (const [id,asset] of Object.entries(raw.assets)) {
+      if(typeof asset==="string") {add(id,asset);continue;}
+      if(!asset || typeof asset.variants!=="object" || !asset.variants || Array.isArray(asset.variants) ||
+        Object.keys(asset).some(k=>!["file","variants"].includes(k))) throw Error("Invalid asset "+id);
+      add(id,asset.file);
+      for (const [variant,file] of Object.entries(asset.variants)) add(id+"-"+variant,file);
+    }
+    raw={...raw,assets};
+  }
   const {theme={},records={},components={},...deck}=raw;
   const styles=raw.styles??{};
   const dynamic=raw.theme||raw.records||Object.values(styles).some(s=>s.extends)||
