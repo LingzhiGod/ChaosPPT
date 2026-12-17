@@ -11,7 +11,7 @@ Use `node <skill-dir>/scripts/run.mjs` for `node RUNNER`. PROJECT is the source 
 
 - Read [visual direction](references/visual-direction.md) before designing. For existing work use [redesign](references/redesign.md). Define the audience, visual subject and motion beats before drawing. Honor static and fixed-page requests.
 - For high-design work, establish a visual target first. Use [image generation](references/image-generation.md) when useful, then [reconstruct layers](references/visual-reconstruction.md). Record shared decisions in the project's [visual system](references/visual-system.md). Avoid turning reference pages into slide backgrounds.
-- Start with `node RUNNER init PROJECT --source dsl --visual`. Read [scene syntax](references/scene.md) or [components and layout](references/components.md) as needed. For rich runs, custom fonts or video read [HTML controls](references/controls.md) and [engine details](references/engine.md). Apply [constraints](references/constraints.md), [chart guidance](references/design-principles.md) for data and [motion](references/motion.md) for live decks.
+- Start with `node RUNNER init PROJECT --source dsl --visual`. Read [scene syntax](references/scene.md), [visual effects and assets](references/paint.md) or [components and layout](references/components.md) as needed. For rich runs, custom fonts or video read [HTML controls](references/controls.md) and [engine details](references/engine.md). Apply [constraints](references/constraints.md), [chart guidance](references/design-principles.md) for data and [motion](references/motion.md) for live decks.
 
 ## Design and review
 

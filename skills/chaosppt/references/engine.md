@@ -158,7 +158,7 @@ node RUNNER export PROJECT --format pdf,pptx --pptx-mode compatible
 node RUNNER export PROJECT --format pdf,pptx --pptx-mode editable
 ```
 
-`compatible` is the unchanged default: a browser-rendered full-page image (with marked native media on top). It is the preferred visual-fidelity route. `editable` is an opt-in hybrid route. Both preserve the same reference PNG/PDF capture and native MP4/GIF behavior. The mode is a CLI export option, not a deck.json field. Each successful build replaces dist, so copy completed outputs outside the project before building another mode.
+`editable` is the default PPTX mode for DSL and JSON. Custom HTML retains the `compatible` default for older projects. Request `editable` for native controls. Select `compatible` explicitly for image slides with marked media on top. Both preserve the same reference PNG/PDF capture and native MP4/GIF behavior. The mode is a CLI export option, not a deck.json field. Each successful build replaces dist, so copy completed outputs outside the project before building another mode.
 
 Legacy inference mappings (unmarked pre-v0.4 pages only; new pages follow the [explicit controls contract](controls.md)):
 - Visible text becomes native text boxes using measured visual lines/runs; bold, italic, color, font size, tracking and basic decorations are mapped. Mixed formatting and wrapped paragraphs can become multiple text boxes. Reflow, semantic paragraph structure, hyperlinks and accessibility semantics are not reconstructed.

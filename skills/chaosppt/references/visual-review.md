@@ -1,0 +1,24 @@
+# 从参考到实渲
+
+```text
+page start ref=goal.png fidelity=faithful
+expect photo 0 0 1600 900 asset=clean.png plane=background
+expect title 120 90 790 128 plane=foreground
+frame opening.png step=0
+frame reveal.png step=1
+expect title 120 90 790 128 step=1
+photo photo 0 0 1600 900 asset=clean.png plane=background
+text title 120 90 790 128 "风从哪里来" size=84 plane=foreground
+animate title fade-in trigger=on-click
+```
+
+用本地 PNG、JPEG 或 WebP 作为审阅参考，最终素材另存。JSON 页面使用 `ref`、`frames:[{file,step}]`、`expect:[{id,box,asset,plane,step}]`。预期框由 Agent 根据原稿或 `study.json` 标注，按从后向前的顺序列出。plane 可取 background、middle、foreground，实际叠放取决于声明顺序。省略 step 比较静态完整页，0 是自动入场完成，1 是第一次点击的动作完成。没有图片也可仅写 expect。
+
+运行 `node RUNNER render PROJECT --boards --json`。按需读取 `.chaosppt-preview` 下的文件。
+
+- `compare-*.png` 并排看参考与实际，`structure-*.png` 对比原参考与隐藏原生文字和 artwork 后的构图，`layout-*.png` 看全稿隐字总览。参考图片里的文字仍保留。
+- `comparisons.json` 给出对象框、层次、可见对象、主要色块、对比度重心及分区差异。像素指标基于 64 × 36 采样。`faithful`、`adapt`（默认）、`free` 的单轴位置及尺寸差异阈值分别为画布的 4.5%、15%、32%。不做自动分割、语义识别或审美评分。
+- `REFERENCE_STRUCTURE_LOSS` 先查遮挡、层序和对象位置。`REFERENCE_ASSET_LOSS` 查身份、引用及出现时刻。`STYLE_DRIFT` 查色彩及跨页角色。重绘素材可以保留原有 ID，按目标调整约束。
+- `REPEATED_COMPOSITION`、`REPEATED_COMPONENT_PATTERN`、`LOW_LAYOUT_VARIETY` 提醒对比阅读路径。连续 Morph 和刻意安排的比较要保持连贯。`WEAK_VISUAL_FOCUS`、`VISUAL_IMBALANCE`、`LOW_VISUAL_HIERARCHY`、`TEXT_HEAVY`、`DECORATION_OVERUSE` 提醒检查表达。装饰占比只统计显式标注的 `role=decoration|ornament`。
+
+信号只给建议。Agent 必须看图，判断主体、隐喻、事实、品牌、阅读距离、空间关系及变化是否有效。优先修局部，在相同输入下复看，再用 playback 检查运动中途。无需为消除提示强加插画或装饰。

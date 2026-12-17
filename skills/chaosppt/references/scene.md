@@ -2,6 +2,8 @@
 
 用 `node RUNNER init PROJECT --source dsl` 创建最小项目，直接改根目录的 `design.dsl`。结构化生成可用 `--source json` 和 `design.json`。二选一。复杂网页效果、富文本、视频和自定义字体文件用 HTML 项目。已有 `deck.json` 优先，保持原项目入口。
 
+按需查阅[组件、主题和空间布局](components.md)、[视觉属性和素材变体](paint.md)、[参考帧和审阅信号](visual-review.md)。
+
 ## 两页样例
 
 ```text
