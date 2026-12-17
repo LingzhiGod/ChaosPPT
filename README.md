@@ -1,10 +1,10 @@
 # ChaosPPT
 
-**用浏览器设计幻灯片，把确认后的版面编译为可编辑的 PowerPoint 和静态 PDF。**
+**用浏览器设计幻灯片，导出可编辑的 PowerPoint、单文件离线放映稿和静态 PDF。**
 
 ChaosPPT 包含一个给 Agent 用的设计 Skill 和一套可独立运行的本地引擎。Agent 决定讲什么、画面如何构成、观众该跟随哪个变化。引擎负责计算布局、生成预览、检查问题，并把文字、形状、图片、编组和动画写入 PPTX。
 
-**v0.6.0** · Node.js 20+ · Playwright · 预览与编译无需启动 PowerPoint 或 WPS
+**v0.6.1** · Node.js 20+ · Playwright · 预览与编译无需启动 PowerPoint 或 WPS
 
 [安装 Skill](#安装-skill) · [快速开始](#快速开始) · [两页动效示例](#两页动效示例) · [预览与改稿](#预览与改稿) · [导出模式](#导出模式) · [更新日志](CHANGELOG.md)
 
@@ -72,6 +72,14 @@ node src/cli.js verify ../my-deck --json
 ```
 
 成品在 `../my-deck/dist/deck.pptx` 和 `../my-deck/dist/deck.pdf`。交付可修改的工程时，一并保留设计源和它使用的本地素材。
+
+## 数据与动效
+
+`v0.6.1` 修复了 WPS 导入后错峰动画挤在一起的问题。编译器按每次点击写入启动时间，`verify` 根据原始触发顺序独立复算。已有 PPTX 需要从源文件重新导出。
+
+- 用 `grid` 读取距离和前驱，按层播放搜索过程。用 `path` 从终点回溯，按线段长度分配动画时长。
+- 用 `graph` 分层排布节点，`connect` 跟随两端位置，`camera` 在相邻 Morph 页面之间推近或平移。参见[数据动画示例](skills/chaosppt/references/scene.md#数据动画路径与图布局)。
+- `playback` 区分同步移动的标签底色和前景遮挡。审阅保留原始效果总数，按动画序列判断效果是否过度集中。
 
 ## 两页动效示例
 
@@ -228,11 +236,15 @@ DSL 和 JSON 项目的编译校验与播放刷新跟踪设计源和已引用的�
 | --- | --- | --- |
 | 可编辑 PPTX | `--pptx-mode editable` | 支持的原生文本框、形状、图片、嵌套编组和声明式动画 |
 | 兼容 PPTX | `--pptx-mode compatible`，CLI 默认值 | 每页使用浏览器截图，另保留显式媒体。含控件动画或共享 Morph 时需明确选择静态化 |
+| 离线放映 | `--format html` | DSL 和 JSON 项目输出含图片和动画的单文件 `deck.html`。自定义 HTML 源项目可用 `--motion-mode static` 导出截图式放映稿 |
 | PDF | `--format pdf` | 默认尽量保留文字和矢量。需要截图式 PDF 时加 `--pdf-mode raster` |
 
 **每次成功编译都会替换整个 `dist/`。** 同时需要 PPTX 和 PDF 时，用快速开始中的 `--format pdf,pptx` 一次生成。另做兼容版前，先把需要保留的成品复制到项目目录之外。失败时会保留上一次成功导出。
 
 ```sh
+# 同时生成离线放映稿、可编辑演示和 PDF
+node src/cli.js export ../my-deck --format html,pptx,pdf --pptx-mode editable
+
 # 仅在需要静态兼容版时运行
 node src/cli.js export ../my-deck --format pptx --pptx-mode compatible --motion-mode static
 ```
@@ -256,6 +268,7 @@ my-deck/
   .chaosppt-playback/  playback 生成的关键帧、总览和播放记录
   dist/                export 生成的成品与记录
     deck.pptx          按所选格式生成
+    deck.html
     deck.pdf
     slides/            浏览器静态 PNG
     report.json        布局与资源诊断
@@ -300,7 +313,7 @@ HTML 模板用 `deck.json` 管理页面、主题、字体、可选母版和讲�
 - `node src/cli.js --help` 查看完整参数。`--json` 返回机器可读结果。退出码 0 表示成功，1 表示诊断或验证失败，2 表示参数、配置或运行错误。
 - `--slides id1,id2` 仅用于 `inspect` 和 `render`，按原页序处理。`--scale 1` 到 `--scale 4` 控制截图倍率，逻辑布局不变。
 - `TEXT_OVERLAP` 会列出相交的显式文本控件。它不会检查图片遮挡。HTML 中的刻意叠字可用 `data-allow-overlap` 标记。
-- 在仓库运行 `node scripts/check-design.mjs`，用临时项目检查双语法、居中、旋转、共享动画、编组、静态导出和预览隔离。运行 `node scripts/check-inputs.mjs`、`node scripts/check-review.mjs`、`node scripts/check-playback.mjs` 和 `node scripts/check-repeat.mjs` 可分别复测输入依赖、审阅、放映和组件布局。
+- 在仓库运行 `npm test` 或 `node scripts/check-all.mjs` 执行八套回归检查，包含动画时间、图布局、数据动画和断网放映。单独运行 `node scripts/check-design.mjs`，用临时项目检查双语法、居中、旋转、共享动画、编组、静态导出和预览隔离。运行 `node scripts/check-inputs.mjs`、`node scripts/check-review.mjs`、`node scripts/check-playback.mjs` 和 `node scripts/check-repeat.mjs` 可分别复测输入依赖、审阅、放映和组件布局。
 
 ## 能力边界
 

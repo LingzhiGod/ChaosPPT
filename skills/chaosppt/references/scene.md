@@ -53,6 +53,41 @@ animate cells-1,cells-9,cells-11 reveal-in direction=up trigger=after-previous s
 - 批量目标用逗号列举 ID，或用 `前缀-*` 按数字顺序选中编号对象。首个目标按 trigger 和 delayMs 开始，后续每个比上一个晚 staggerMs 毫秒开始，默认同时开始。展开后每页最多 256 个效果。
 - JSON 用 `components` 按名称声明 `{"size":[100,100],"layers":[...]}`，层用 `kind: "use"` 或 `kind: "grid"`，skip 为数字数组。用 `scene PROJECT --json` 读取以上示例的完整 JSON。
 
+## 数据动画、路径与图布局
+
+网格可以从本地 JSON 读取带距离和前驱的单元。下面的 `maze.json` 使用从 1 开始的行优先序号。
+
+```json
+[{"index":1,"distance":0,"fill":"#FF602F"},{"index":2,"distance":1,"parent":1},{"index":4,"distance":1,"parent":1},{"index":5,"distance":2,"parent":2},{"index":6,"distance":3,"parent":5}]
+```
+
+```text
+deck "分层搜索" 1600 900 #08142F
+page wave
+grid maze 350 150 900 600 rows=2 cols=3 gap=12 skip=3 data=maze.json fill=#3164E8
+animate maze-* reveal-in direction=from-parent groupBy=distance intervalMs=400 clickEvery=2 durationMs=320
+page trace from=wave
+path trail grid=maze end=6 color=#FF602F width=20
+animate trail draw direction=reverse durationMs=1800
+```
+
+- 距离 0 和没有数据的格子保持可见。正距离按数值分层，同层同步。每隔 intervalMs 启动下一层，clickEvery 指定每几层等待一次点击。parent 指向已声明且距离更小的单元，from-parent 按前驱方位擦入。算法和距离由作者提供。数据文件变更会触发重新校验。JSON 入口也可直接写 data 数组。
+- `path` 可从已声明网格的 end 回溯到距离 0。也可用 `path road points=100,200|400,200|400,500 color=#FF602F width=8` 或 `points=route.json` 提供坐标对数组。draw 按段长分配总时长，沿线段逐段擦入，默认正向。每段一个原生矩形，一个效果。单页仍有 256 个效果的上限。
+- 直线连接用 `connect bar from=a to=b width=6 color=#446688`。端点引用同页图层 ID，按圆或轴对齐外框求交。移动端点后重新计算连线，旋转的非圆形仍按未旋转外框计算。导出后手动移动节点不会自动重算。
+
+```text
+deck "队列" 1600 900 #FFF6DE
+page overview
+graph net 400 250 800 400 nodes=S,A,B,C edges=S-A,S-B,A-C,B-C diameter=80
+page focus from=overview
+transition morph 1150
+change net-A move=12,24 fill=#FF602F
+camera focus=net-A scale=1.25 move=0,-80
+```
+
+- graph 依据边的入度选起点，按相邻关系分列，节点 ID 为 net-A，文字 ID 为 net-A-label。短标签效果最佳。JSON 中 nodes 是字符串数组，edges 是二元数组列表。DSL 边用连字符分隔两个节点名。
+- camera 将焦点移到画布中心后平移，也可省略 focus 围绕中心缩放。只作用于当页非母版图层，继承的是原始设计坐标。让跨页共享对象实现平移和缩放，检查放大后的画布边界和字形。镜头不会自动裁切超出页面的内容。
+
 ## 素材与审阅
 
 - `asset coast images/coast.png` 注册可复用原图。`photo sea 0 0 1600 900 asset=coast focus=0.8,0.5` 默认覆盖裁切，焦点是 CSS object-position 比例。`image` 和 `artwork` 默认完整放入。可指定 `fit=cover|contain|fill`。用 `source` 标原图来源，`status=reuse|upgrade|generate` 记录下一步，预览仍需可用的本地文件。

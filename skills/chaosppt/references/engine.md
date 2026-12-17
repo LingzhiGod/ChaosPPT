@@ -183,6 +183,10 @@ New `init` projects use `.slide[data-pptx-layout="controls"]` and explicit contr
 Text controls emit one rich-text frame, preserving semantic inline runs and explicit paragraph breaks. Groups emit native nested `p:grpSp`. Raster controls—and legacy local fallback assets—are trimmed to their nontransparent bounds before PPTX insertion; complete-scene compositing fallbacks stay complete scenes. The conversion report records authoringMode, control IDs, richtext/group counts and fonts. Structural verify checks group hierarchy, neutral child transforms, one-to-one control identity, text paragraphs/runs and run formatting. Old HTML remains an explicit migration path, not the recommended new-authoring surface.
 
 
+## Offline delivery
+
+Use `--format html` for self-contained playback of DSL and JSON projects. A custom HTML source needs `--motion-mode static` for slide images. Combine desired formats in one export to keep them together.
+
 ## Motion (v0.6)
 
 See [motion.md](motion.md) before adding effects. `data-pptx-motion` adds a validated page-local effect sequence to a control; `data-pptx-shared` plus `slides[].transition` declares shared-object page transitions. `--motion-mode native|static` controls whether PPTX preserves declared effects (default native). Source layout stays canonical for PDF/PNG. New reports include `motion.json`; native export refuses unsupported mode combinations rather than silently dropping animations.
