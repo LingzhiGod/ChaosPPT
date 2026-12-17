@@ -119,7 +119,7 @@ export function assignActions(slide,tree,key,fail) {
       .sort((a,b)=>Number(a.slice(prefix.length))-Number(b.slice(prefix.length))) : target.split(",");
     if (!targets.length) fail(path,"No matching targets for " + target);
     if (targets.length!==new Set(targets).size) fail(path,"Duplicate animation target");
-    if (staggerMs!=null && !prefix && targets.length===1)
+    if (staggerMs!=null && staggerMs!==0 && !prefix && targets.length===1)
       fail(path,"staggerMs requires a batch of targets");
     return {targets,staggerMs:staggerMs ?? 0,motion,path};
   });

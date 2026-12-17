@@ -25,6 +25,10 @@ text title 920 80 620 120 "少了一格" role=title style=zh
 animate cells-1,cells-9,cells-11 reveal-in direction=up trigger=after-previous durationMs=300 staggerMs=80`;
 const compile=s=>compileDesign(s,"design.dsl");
 const {pages,deck}=compile(source);
+const one=source.replace("pieces-*","pieces-1");
+assert.deepEqual(compile(one.replace("staggerMs=60","staggerMs=0")).pages.get("count").nodes,
+  compile(one.replace("staggerMs=60","")).pages.get("count").nodes);
+assert.throws(()=>compile(one),/requires a batch/);
 const roundTrip=compileDesign(JSON.stringify(deck),"design.json");
 for (const [id,p] of pages) assert.equal(p.html,roundTrip.pages.get(id).html);
 const count=pages.get("count"), board=pages.get("board");
