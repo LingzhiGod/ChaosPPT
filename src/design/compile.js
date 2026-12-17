@@ -133,6 +133,7 @@ function htmlFor(page, index, total) {
 
 export function compileDesign(source, filename) {
   const { deck, fail } = readDesign(source, filename);
+  const refs = new Set(deck.slides.filter(s => s.ref).map(s => s.ref.toLowerCase()));
   const pages = new Map();
   for (const [index, slide] of deck.slides.entries()) {
     const key = "slides." + index;
@@ -178,7 +179,7 @@ export function compileDesign(source, filename) {
       if (pictures.has(n.kind)) {
         const asset = n.asset ?? n.id;
         n.file = Object.hasOwn(deck.assets,asset) ? deck.assets[asset] : n.asset ?? n.id+".png";
-        if (slide.ref && n.file === slide.ref) fail(n.path,"Preview reference cannot be a final asset");
+        if (refs.has(n.file.toLowerCase())) fail(n.path,"Preview reference cannot be a final asset");
         if (n.fill || n.radius) fail(n.path,"Use a separate shape for image decoration");
       } else if (n.asset || n.visible || n.fit || n.focus || n.status) {
         fail(n.path,"Image options require photo, image or artwork");

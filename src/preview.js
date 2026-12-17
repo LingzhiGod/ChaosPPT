@@ -5,12 +5,15 @@ import { engineRoot, safeFile } from "./project.js";
 
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 
-// Only reuse static, local pages. A change outside the slide sources invalidates
-// every page, including changes to fonts, stylesheets, masters and shared assets.
+// HTML may depend on any project resource. Generated pages have explicit assets.
 export async function previewCache(project, files, temp, scale) {
   const { root, manifest } = project;
   const pages = new Set(manifest.slides.map(s => s.file));
-  const shared = [...files].filter(([file]) => !pages.has(file));
+  const assets = new Set();
+  if (project.design) for (const page of project.design.pages.values())
+    for (const n of page.nodes) if (n.file) assets.add(n.file);
+  if ([...assets].some(name => !files.has(name))) assets.clear();
+  const shared = [...files].filter(([file]) => !pages.has(file) && !assets.has(file));
   const engine = await Promise.all([
     "assets/runtime.css", "src/browser-runtime.js", "src/renderer.js", "src/server.js",
     "src/preview.js", "src/review.js", "src/diagnostics.js", "src/editable/controls.js",
@@ -35,7 +38,8 @@ export async function previewCache(project, files, temp, scale) {
   } catch { /* A missing or unreadable cache is a cold build. */ }
   function key(slide, browser) {
     const page = project.design?.pages.get(slide.id);
-    return hash(JSON.stringify([common, browser.version(), page ? [page.html,page.slide] : files.get(slide.file),
+    const inputs = page?.nodes.filter(n => n.file).map(n => [n.file, files.get(n.file)]);
+    return hash(JSON.stringify([common, browser.version(), page ? [page.html,page.slide,inputs] : files.get(slide.file),
       slide.master && files.get(manifest.masters[slide.master])]));
   }
   return {
