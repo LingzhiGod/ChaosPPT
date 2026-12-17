@@ -2,6 +2,7 @@ import {brief} from "./direction.js";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
+import {speakerNotes,notesText,normalizeNotes} from "./presentation-parts.js";
 import { createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
 import { unzipSync, strFromU8 } from "fflate";
@@ -186,6 +187,9 @@ export async function verifyDirectory(directory) {
             "ppt/" + relations.get(order[i]),
           ),
           xml = text(slidePath);
+        if(build.slides[i].notesSha256)
+          check(sha(normalizeNotes(speakerNotes(zip,slidePath)))===build.slides[i].notesSha256,
+            "PPTX speaker notes "+build.slides[i].id);
         if (motionReceipt)
           verifyNativeMotion(xml, {
             ...motionReceipt.applied[i],
@@ -308,6 +312,7 @@ export async function verifyDirectory(directory) {
       "source image hashes and dimensions",
       ...(formats.length ? ["artifact hashes"] : []),
       ...(formats.includes("html") ? ["offline page count and order"] : []),
+      ...(formats.includes("pptx")&&build.slides.every(s=>s.notesSha256)?["PPTX speaker notes"]:[]),
       ...(formats.includes("pdf") ? ["PDF page count and dimensions"] : []),
       ...(formats.includes("pptx") ? ["PPTX page order, embedded image hashes and placement"] : []),
       ...(build.slides.some(s => s.media?.length) ? ["MP4/GIF media assets"] : []),
@@ -338,6 +343,10 @@ export async function verifyProject(root, { preview = false } = {}) {
     "source changed since build",
   );
   if(build.directionFingerprint) check((await brief(p.root)).digest===build.directionFingerprint,"visual brief or concepts changed");
+  const originals=new Map(p.manifest.slides.map(s=>[s.id,s]));
+  for(const slide of build.slides) if(slide.notesSha256)
+    check(originals.has(slide.id)&&sha(normalizeNotes(notesText(originals.get(slide.id))))===slide.notesSha256,
+      "source speaker notes "+slide.id);
   const ids = new Set(build.slides.map((s) => s.id));
   check(
     p.manifest.slides

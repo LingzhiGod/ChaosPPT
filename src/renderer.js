@@ -1,3 +1,4 @@
+import {notesText,normalizeNotes} from "./presentation-parts.js";
 import {brief,directionBoard,presenterCues} from "./direction.js";
 import path from "node:path";
 import {
@@ -602,12 +603,7 @@ export async function buildProject(
               altText: m.elementId || "Animated GIF",
             });
         }
-        s.addNotes(
-          [
-            image.notes,
-            ...image.sources.map((source) => `Source: ${source}`),
-          ].join("\n"),
-        );
+        s.addNotes(notesText(image));
       }
       await pptx.writeFile({
         fileName: path.join(temp, "deck.pptx"),
@@ -670,7 +666,8 @@ export async function buildProject(
       ...(motionAsset ? { motion: motionAsset } : {}),
       ...(conversionAsset ? { conversion: conversionAsset } : {}),
       ok: report.ok,
-      slides: images.map(({ notes, sources, ...image }) => image),
+      slides: images.map(({ notes, sources, ...image }) => formats.includes("pptx")
+        ? {...image,notesSha256:sha(normalizeNotes(notesText({notes,sources})))} : image),
       artifacts,
     };
     await writeFile(
