@@ -1,6 +1,8 @@
 # ChaosPPT
 
-**用 HTML/CSS 设计，用显式控件定义编辑边界，导出 PDF 与 PowerPoint。**
+**用 DSL、JSON 或 HTML/CSS 设计，浏览器无头预览，编译为 PDF 与 PowerPoint。**
+
+新稿可用 `node src/cli.js init ../my-deck --source dsl` 或 `--source json`。两者共用[同一套设计语义](skills/chaosppt/references/scene.md)，支持母版、布局、分层素材和跨页动效。下文以 HTML 项目为例。
 
 ChaosPPT 包含一个面向 Agent 的设计 Skill 和一个本地渲染引擎。新建页面采用显式控件：一段文字对应一个富文本框，一个组件对应一个原生编组；需要保留复杂绘制时，显式使用图片控件。
 
@@ -232,7 +234,7 @@ dist/
 
 | 命令      | 用途                                   |
 | --------- | -------------------------------------- |
-| `init`    | 创建默认显式控件项目，目标目录需为空   |
+| `init`    | 创建空目录项目，`--source dsl|json|html`，默认 html   |
 | `dev`     | 本机预览、键盘翻页、保存后刷新         |
 | `inspect` | 页面运行、布局、资源与显式控件规范检查 |
 | `render`  | 生成 PNG 与诊断记录                    |
@@ -241,6 +243,7 @@ dist/
 
 ### 一次预览与精简反馈
 
+- `scene PROJECT --json` 查看规范化设计。`render PROJECT --boards --json` 生成无字总览和参考图对照。
 - `render PROJECT --incremental --json` 一次生成预览、控件诊断和多页总览。打开 `.chaosppt-preview/index.html` 可离线筛选待审页、翻页、按原始像素放大。多页总览 `overview-*.png` 每张最多 24 页。
 - `--incremental` 隐含 `--summary`，仅用于全稿预览。上一次增量预览成功后，未变的本地静态显式控件页可复用。更改主题、共享资源、清单或分辨率会刷新全稿。脚本、媒体或远程内容应全量检查。更换系统字体后用 `render PROJECT --summary` 强制重新测量。正式编译始终全量执行。
 - `inspect`、`render`、`export` 支持 `--summary`。相同报错按控件与原因合并，保留受影响页及首例样式线索。预览及成功导出同时保存 `summary.json` 和 `report.json`。省略精简与增量参数可获得原有完整返回值。摘要预览额外检查显式控件，兼容导出仍可直接使用浏览器布局。

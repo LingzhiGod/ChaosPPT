@@ -1,4 +1,4 @@
 interface:
   display_name: "ChaosPPT"
-  short_description: "Design editable slides with explicit controls and native motion"
+  short_description: "Design editable slides with DSL, JSON and native motion"
   default_prompt: "Use $chaosppt to plan layout and motion together from the outline, preview a key sequence in the first draft, and export editable PPTX and static PDF."

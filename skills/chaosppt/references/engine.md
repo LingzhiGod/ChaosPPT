@@ -1,11 +1,13 @@
 # Engine reference — v0.5
 
+For DSL and JSON sources see [scene.md](scene.md). Manifest and HTML authoring instructions below apply to HTML projects.
+
 ## Invocation
 
 Replace `RUNNER` below with the absolute path of this skill's `scripts/run.mjs`; `PROJECT` is the deck directory, not the engine repository. Quote paths with spaces.
 
 ```sh
-node RUNNER init PROJECT
+node RUNNER init PROJECT --source html
 node RUNNER dev PROJECT --port 4173
 node RUNNER render PROJECT --incremental --json
 node RUNNER render PROJECT --slides cover,evidence --scale 2 --summary --json
