@@ -35,8 +35,8 @@ shape edge 440 300 200 80 fill=#DD7744 corners=16,8,18,2 opacity=0.7
 page surfaces
 expect texture 400 20 145 130 plane=foreground
 shape texture 30 20 145 130 texture=tile-hd blend=multiply mask=tile-hd plane=background fill=#D59155 bevel=6
-image stamp 245 20 150 130 asset=tile-hd clip=ellipse region=0,0,0.5,0.5
-image stretch 450 20 240 130 asset=tile-hd slice=1,1,1,1
+image stamp 245 20 150 130 asset=low.png clip=ellipse region=0,0,0.5,0.5
+image stretch 450 20 240 130 asset=low.png slice=1,1,1,1
 shape box 40 230 180 130 fill=#DD4422 shadow=2,3,9,#112233,0.7 stroke=4,#550000
 shape disc 300 230 140 140 radius=70 fill=#1177CC glow=8,#4400FF,0.6 innerShadow=4,5,10,#334455,0.8
 shape flag 550 230 150 130 fill=#228844 polygon=0,5|90,40|0,100
@@ -47,6 +47,10 @@ shape y fill=#111111
 end
 shape tag 0 0 50 50 near=g side=right gap=10 offset=5,0 fill=#AA6655`;
 const compile=s=>compileDesign(s,"design.dsl");
+const legacy=compile("page test\ngraph g 100 100 610 350 nodes=A,B edges=A-B stroke=#559911");
+assert(legacy.pages.get("test").nodes.some(n=>n.fill==="#559911"));
+const fit=compile("component c auto auto\nshape dot 0 0 50 50 fill=#444\npage test\nuse a c 100 100 80 80");
+assert.deepEqual(fit.pages.get("test").byId.get("a-dot").box,[100,100,80,80]);
 const {deck,pages}=compile(source);
 const normalized=compileDesign(JSON.stringify(deck),"design.json");
 for (const [id,p] of pages) assert.equal(p.html,normalized.pages.get(id).html);
@@ -89,7 +93,7 @@ const json=async f=>JSON.parse(await readFile(file(f),"utf8"));
 const pixel=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=","base64");
 try {
   await writeFile(file("design.dsl"),source);
-  for(const name of ["paper.png","ref.png"]) await writeFile(file(name),pixel);
+  for(const name of ["paper.png","ref.png","low.png"]) await writeFile(file(name),pixel);
   const boards=await buildProject(root,{boards:true,scale:1});
   assert(boards.ok);
   const comparison=await json(".chaosppt-preview/comparisons.json");

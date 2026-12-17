@@ -37,7 +37,7 @@ export function templates(raw) {
   const {theme={},records={},components={},...deck}=raw;
   const styles=raw.styles??{};
   const dynamic=raw.theme||raw.records||Object.values(styles).some(s=>s.extends)||
-    Object.values(components).some(c=>c.props||c.variants||c.animations||
+    Object.values(components).some(c=>c.props||c.variants||c.animations||c.size?.includes("auto")||
       c.layers?.some(l=>l.kind==="use"||l.box?.includes("auto")))||
     raw.slides?.some(s=>s.layers?.some(l=>l.props||l.bind||l.box?.includes("auto")));
   if(!dynamic) return raw;

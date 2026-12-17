@@ -27,6 +27,8 @@ function fields(args, camera=false) {
     if (!/^[a-zA-Z]\w*$/.test(key) || Object.hasOwn(out, key))
       throw Error("Invalid or duplicate key " + key);
     if (/^\$\w+$/.test(v)) out[key]=v;
+    // Graph edge colors use a single value in existing 0.6 decks.
+    else if (key==="stroke"&&!v.includes(",")) out[key]=v;
     else if (key==="polygon") out[key]=v.split("|").map(pair=>pair.split(",").map(Number));
     else if (["stroke","gradient","shadow","innerShadow","glow","corners","region","slice"].includes(key))
       out[key]=v.split(",").map(t=>number.test(t)?Number(t):t);
