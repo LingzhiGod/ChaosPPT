@@ -151,6 +151,15 @@ end
 - 跨页复用的品牌标记和页码放进 `master`。用样式角色统一字号、色彩与对齐。章节变体可标 `variant`，刻意保持相同构图的对照页可标同一个 `compare`。
 - 按内容选择构图。流程页强调顺序，对照页对齐同一证据，细节页让主体占据更多空间。保留必要的数据口径和来源，删掉只重复标题的图注。
 
+**重复控件与错峰动画**　同一个对象需要几十份时，用 `component` 定义局部图层，`use` 放单个实例，`grid` 按行和列分布实例。以下片段在已有页面中生成 63 个独立方格，保留第 10 格空位。一次点击触发所有方格依次出现。
+
+```text
+grid cells 120 100 680 680 rows=8 cols=8 gap=4 skip=10 fill=#264CE3 radius=6
+animate cells-* fade-in trigger=on-click durationMs=200 staggerMs=30
+```
+
+[完整的组件与批量动画示例](skills/chaosppt/references/scene.md#组件网格与错峰动作)包含一组由原生图形和文字组成的骨牌。用 `style=zh role=title` 可分别指定共享样式和语义角色。对同一风格的页面复用变体名，便于跨页比较。
+
 ### 用生图模型准备分层素材
 
 1. **先定构图。** 用生图模型生成参考图，或直接使用已有设计稿。把参考图保存在项目内，用 `ref` 标记。它只参与预览对照。
@@ -189,6 +198,7 @@ text subtitle 108 390 900 88 "河口观鸟手记" size=42 color=#FFFFFF
 
 | 任务 | 命令 |
 | --- | --- |
+| 无头播放及转场采样 | `node src/cli.js playback ../my-deck --json` |
 | 全稿增量预览 | `node src/cli.js render ../my-deck --incremental --json` |
 | 查看参考对照和隐字构图 | `node src/cli.js render ../my-deck --boards --json` |
 | 仅看指定页面 | `node src/cli.js render ../my-deck --slides detail --summary --json` |
@@ -198,12 +208,17 @@ text subtitle 108 390 900 88 "河口观鸟手记" size=42 color=#FFFFFF
 
 `--incremental` 和 `--boards` 都会返回摘要，两者分开使用。增量模式只适用于全稿。连续增量预览可复用未变化的本地静态控件页，DSL 和 JSON 项目更换已引用的图片时可只刷新使用它的页面。修改共享清单或截图倍率可能刷新全稿。更换系统字体后请强制重新测量。正式编译始终处理全稿。
 
+DSL 和 JSON 项目的编译校验与播放刷新跟踪设计源和已引用的图层素材。无关的截图或日志不会重置当前放映步骤。参考图文件参与 `--boards` 的预览校验。旧构建沿用原指纹规则，重新编译后启用新规则。HTML 项目仍可能动态读取项目文件，将额外输出放在项目外。
+
 ### 怎么读预览结果
 
 - **先看全稿。** 在 `.chaosppt-preview/` 打开 `index.html`，多页项目还会生成 `overview-*.png`，每张最多 24 页。
 - **再看构图。** `--boards` 生成 `layout-*.png`，隐藏显式文字和标为 `artwork` 的图层。标有 `ref` 的页面另有 `compare-*.png`，并排显示参考图和浏览器实渲图。普通图片中已有的字仍然可见。
 - **按问题改稿。** 摘要里的 `issues` 合并相同问题并列出受影响页面。`review` 提醒重复图注、小字、孤行、角色样式漂移、雷同构图、图片放大和透明留白。三页及以上的完整稿件还会提示缺少动画或全稿只用淡化。审阅提示由设计者判断取舍。
 - **按需查细节。** DSL 和 JSON 项目预览时自动生成 `design-spec.md` 和 `assets.json`。改稿时编辑设计源和原始素材。摘要模式保存 `summary.json`，完整诊断见 `report.json`。
+
+- **看检查覆盖范围。** `reviewCoverage` 统计实际参与标题、背景和角色对比的页数。样本不足、动效类型集中和连续相同的动作序列会收到提示。根据讲述需要判断是否调整。
+- **检查动画。** `playback` 通过同一个浏览器播放器推进全稿，记录每步落点和转场 25%、50%、75% 的画面。打开 `.chaosppt-playback/index.html` 查看关键帧。Morph 的文字交叠与运动路径提示依赖采样，仍需检查演示节奏。详见[放映检查说明](skills/chaosppt/references/motion.md#无头放映检查)。
 
 **预览与成品彼此独立。** 每次 `render` 都替换 `.chaosppt-preview/`，单页预览后目录里只剩所选页面。它会保留已有的 `dist/`。
 
@@ -238,6 +253,7 @@ my-deck/
   design.dsl           设计源。JSON 项目改用 design.json
   assets/              自备的图片、参考图等素材
   .chaosppt-preview/   render 生成的审阅结果
+  .chaosppt-playback/  playback 生成的关键帧、总览和播放记录
   dist/                export 生成的成品与记录
     deck.pptx          按所选格式生成
     deck.pdf
@@ -248,7 +264,7 @@ my-deck/
     editable/          编译 Scene 和图片资源
 ```
 
-HTML 模板用 `deck.json` 管理页面、主题、字体、可选母版和讲稿。页面路径由清单指定，默认示例为 `controls.html` 和 `raster.html`。两个生成目录都由引擎管理，请将源文件放在目录之外。
+HTML 模板用 `deck.json` 管理页面、主题、字体、可选母版和讲稿。页面路径由清单指定，默认示例为 `controls.html` 和 `raster.html`。预览、放映和成品目录都由引擎管理，请将源文件放在目录之外。
 
 ## 控件模型
 
@@ -284,7 +300,7 @@ HTML 模板用 `deck.json` 管理页面、主题、字体、可选母版和讲�
 - `node src/cli.js --help` 查看完整参数。`--json` 返回机器可读结果。退出码 0 表示成功，1 表示诊断或验证失败，2 表示参数、配置或运行错误。
 - `--slides id1,id2` 仅用于 `inspect` 和 `render`，按原页序处理。`--scale 1` 到 `--scale 4` 控制截图倍率，逻辑布局不变。
 - `TEXT_OVERLAP` 会列出相交的显式文本控件。它不会检查图片遮挡。HTML 中的刻意叠字可用 `data-allow-overlap` 标记。
-- 在仓库运行 `node scripts/check-design.mjs`，用临时项目检查双语法、居中、旋转、共享动画、编组、静态导出和预览隔离。更多验收记录见[改造记录](ROADMAP.zh-CN.md)。
+- 在仓库运行 `node scripts/check-design.mjs`，用临时项目检查双语法、居中、旋转、共享动画、编组、静态导出和预览隔离。运行 `node scripts/check-inputs.mjs`、`node scripts/check-review.mjs`、`node scripts/check-playback.mjs` 和 `node scripts/check-repeat.mjs` 可分别复测输入依赖、审阅、放映和组件布局。
 
 ## 能力边界
 

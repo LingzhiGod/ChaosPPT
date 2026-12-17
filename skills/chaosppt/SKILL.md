@@ -9,7 +9,7 @@ Design in a headless browser, then compile the confirmed layout to PPTX or PDF. 
 
 ## Design
 
-- For a new deck, start with [the design workflow](references/design-workflow.md). Start with [DSL or JSON](references/scene.md) via `node RUNNER init PROJECT --source dsl`. Choose `--source html` for web-specific effects, rich text and video. For a local edit, preserve the existing design and change only the relevant sources.
+- For a new deck, start with [the design workflow](references/design-workflow.md). Start with [DSL or JSON](references/scene.md) via `node RUNNER init PROJECT --source dsl`. Choose `--source html` for web-specific effects, rich text and video. Use components, grids and staggered batches for repeated objects. For edits, preserve the existing design.
 - Plan motion with the outline for live presentations, even without an explicit animation request. Pick a change the audience should follow. Plan layers before generating artwork and play the key sequence in the first draft. Use [native motion](references/motion.md) for effects, shared objects and timing. Honor static output, fixed page counts and reading pauses.
 - Apply [content and layout constraints](references/constraints.md) to visible copy. Use [chart guidance](references/design-principles.md) for data. Read [explicit controls](references/controls.md) before writing HTML. Give each editable object a stable ID. Keep text native, including whole paragraphs with inline runs. Use local replaceable images for artwork, explicit raster for complex visuals and real groups for components.
 - Consult [engine details](references/engine.md) when changing the manifest, fonts, masters, media, async work or export options. Keep project paths relative. Register async work immediately with `ChaosPPT.waitUntil(promise)` and stop custom animation loops in `onCapture`.
@@ -22,7 +22,7 @@ node RUNNER render PROJECT --incremental --json
 
 This checks controls and layout, creates PNGs and returns a compact review. Inspect `.chaosppt-preview/overview-*.png` for rhythm and `slides/` for detail. For reference comparisons and a text-free overview use `render PROJECT --boards --json`. Resolve errors and review flagged exceptions. For selected pages use `render PROJECT --slides a,b --summary --json` instead. That replaces the preview with a partial set. Recheck the whole deck before delivery.
 
-Play consecutive pages via `node RUNNER dev PROJECT` in a headless browser when motion matters. Check the path, occlusion, reading time and click order. PNGs show the complete authored layout.
+For live decks run `node RUNNER playback PROJECT --json` on the first sequence and final draft. Inspect flagged frames in `.chaosppt-playback/index.html`. Check reading time and pacing with `dev`. Static PNGs show the complete layout.
 
 ## Compile and verify
 

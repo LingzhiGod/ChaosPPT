@@ -23,6 +23,9 @@
 | IMAGE_UPSCALED | 按实际适配或裁切后相对画布像素的放大倍数，优先补充主体高清图。预览截图倍率不参与计算 |
 | CLEAR_MARGIN、CHECK_TRANSPARENCY | PNG 采样提示大块透明留白或疑似全透明。确认真实边界，需按可见内容对齐时用 `visible=true`，刻意留白可保留 |
 | REPEATED_LAYOUT | 不同任务若连续使用同一主体结构，按内容重选构图。相同任务的对照页应保持位置和尺度 |
+| LIMITED_STYLE_COVERAGE | 查看 reviewCoverage。标题和背景对照需同变体至少 4 页，同角色文字至少 3 页，且需有多数样式。样本不足时结合总览人工审阅 |
+| DOMINANT_MOTION、REPEATED_MOTION | 跨页效果过于集中或连续复用相同步骤。看讲述是否需要变化，保留有意义的批量揭示 |
+| MORPH_TEXT_OVERLAP、MORPH_PATH_OVER_TEXT | 打开提示对应的过渡帧，检查文字叠印或移动物经过说明。必要时把新说明延后到落点再显示 |
 | motion.review 中的 NO_MOTION、FADE_ONLY | 对放映稿回看大纲，选能讲清关系的动作。尊重静读、固定页数与无动画要求 |
 
 提示依赖显式控件、命名、可测布局和 `purpose`。能通过结构检查的页面仍可能拥挤、雷同或缺少视觉焦点。

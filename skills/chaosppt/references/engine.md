@@ -10,6 +10,7 @@ Replace `RUNNER` below with the absolute path of this skill's `scripts/run.mjs`;
 node RUNNER init PROJECT --source html
 node RUNNER dev PROJECT --port 4173
 node RUNNER render PROJECT --incremental --json
+node RUNNER playback PROJECT --json
 node RUNNER render PROJECT --slides cover,evidence --scale 2 --summary --json
 node RUNNER export PROJECT --format pdf,pptx --pptx-mode editable --summary --json
 node RUNNER verify PROJECT --json
