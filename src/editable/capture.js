@@ -1,5 +1,6 @@
 import path from "node:path";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { safeFile } from "../project.js";
 import { createHash } from "node:crypto";
 import { exposeMotionTargets, resolveSceneMotion } from "../motion/resolve.js";
 import { extractControls } from "./controls.js";
@@ -41,7 +42,21 @@ async function restore(page, rotated) {
       .forEach((e) => e.removeAttribute("data-chaosppt-capture-keep"));
   }, rotated);
 }
-export async function captureEditableScene(page, media, temp, slideId, motion, keepMotionGroups = false, controls) {
+async function originalPicture(root, picture) {
+  if (!root || !picture?.source || picture.reason) return;
+  const file = picture.source;
+  if (!/\.(png|jpe?g)$/i.test(file)) return;
+  const bytes = await readFile(await safeFile(root, file));
+  if (/\.png$/i.test(file) && bytes.length >= 33 &&
+      bytes.subarray(0,8).toString("hex") === "89504e470d0a1a0a" &&
+      bytes.readUInt32BE(16) === picture.width && bytes.readUInt32BE(20) === picture.height &&
+      !bytes.includes("acTL") && !bytes.includes("eXIf"))
+    return { bytes, ext:"png" };
+  if (/\.jpe?g$/i.test(file) && bytes[0]===255 && bytes[1]===216 && !bytes.includes("Exif"))
+    return { bytes, ext:"jpg" };
+}
+
+export async function captureEditableScene(page, media, temp, slideId, motion, keepMotionGroups = false, controls, root) {
   const explicit = controls === undefined ? await page.evaluate(extractControls) : controls;
   if (explicit?.errors.length)
     throw new Error(explicit.errors.map((e) => e.message).join("; "));
@@ -50,6 +65,15 @@ export async function captureEditableScene(page, media, temp, slideId, motion, k
   try {
     for (const node of scene.nodes) {
       if (!["image", "fallback"].includes(node.type)) continue;
+      const original = await originalPicture(root, node.picture);
+      if (original) {
+        const file = "editable/" + slideId + "-" + node.objectName + "." + original.ext;
+        await writeFile(path.join(temp, file), original.bytes);
+        node.asset = { file, sha256:sha(original.bytes) };
+        node.reason = "original-picture";
+        continue;
+      }
+      if (node.picture) node.reason = node.picture.reason || "format-or-metadata";
       let rotated;
       try {
         if (!node.captureDocument) rotated = await isolate(page, node);
@@ -202,6 +226,11 @@ export async function captureEditableScene(page, media, temp, slideId, motion, k
     controls: scene.controls || [],
     ungroupedForMotion,
     counts,
+    pictures: scene.nodes.filter(n=>n.type==="image").map(n=>({
+      id:n.controlId ?? n.objectName, reason:n.reason, source:n.picture?.source,
+      width:n.picture?.width, height:n.picture?.height, enlargement:n.picture?.enlargement,
+      alphaBox:n.picture?.alphaBox, sha256:n.asset.sha256,
+    })),
     fontRequirements: [
       ...new Set(
         scene.nodes

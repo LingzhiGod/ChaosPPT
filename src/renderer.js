@@ -486,6 +486,7 @@ export async function buildProject(
             effectiveMotion.at(-1),
             keepMotionGroups,
             controls,
+            root,
           );
           scenes.set(slide.id, exported.scene);
           effectiveMotion[effectiveMotion.length - 1] = exported.scene.motion;

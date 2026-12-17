@@ -79,7 +79,7 @@ export function writeEditableScene(slide, scene, temp) {
       slide.addImage({
         ...position,
         path: path.join(temp, n.asset.file),
-        altText: n.sourceId || n.reason || n.type,
+        altText: n.picture?.alt || n.sourceId || n.reason || n.type,
       });
     else throw new Error(`Unknown editable scene node: ${n.type}`);
   }

@@ -35,6 +35,14 @@ export function pageReview(scene, slide, index, design) {
   return {
     id: slide.id, index, purpose: slide.purpose,
     variant: design?.variant, compare: design?.compare,
+    pictures: scene.nodes.filter(n=>n.picture).flatMap(n=>{
+      const {enlargement,clearMargin,emptySample} = n.picture;
+      const hints = [];
+      if (enlargement > 1) hints.push({code:"IMAGE_UPSCALED",factor:enlargement});
+      if (clearMargin || emptySample)
+        hints.push({code:emptySample ? "CHECK_TRANSPARENCY" : "CLEAR_MARGIN"});
+      return hints.map(h=>({...h,element:n.controlId}));
+    }),
     roles: texts.filter(n=>n.role && n!==title).map(n=>({
       element:n.controlId, role:n.role,
       style:[n.style.fontFace,n.style.fontSize,n.style.bold,n.style.color.color].join("/"),
@@ -57,6 +65,11 @@ function reviewDeck(slides) {
   const ids = group => [...new Set(group.map(r => r.id))];
   const advice = [];
   const add = (code, group, extra) => advice.push({ code, slides: ids(group), ...extra });
+  for (const g of groups(rows.flatMap(r=>(r.pictures || []).map(p=>({...p,id:r.id}))),
+    p=>[p.code,p.element,p.factor].join("/"))) {
+    const {code,element,factor} = g[0];
+    add(code,g,{element,factor});
+  }
   for (const g of groups(notes.filter(n => n.echo), n => n.element))
     add("CAPTION_REPEATS_TITLE", g, { element: g[0].element });
   for (const g of groups(notes.filter(n => n.small), n => [n.element, n.small].join("/")))
@@ -126,6 +139,9 @@ export function compactReport(report, conversion = []) {
       summary.motion.review = effects.length || transitions.length ? "FADE_ONLY" : "NO_MOTION";
   }
   if (conversion.length) {
+    const pictures = conversion.flatMap(s => s.pictures || []);
+    const originals = pictures.filter(p => p.reason === "original-picture").length;
+    summary.pictures = { originals, rendered:pictures.length-originals };
     summary.fonts = [...new Set(conversion.flatMap(s => s.fontRequirements))];
     summary.rasters = conversion.flatMap(s => s.fallbacks.map(n =>
       [s.slideId, n.sourceId || n.objectName, n.reason]));

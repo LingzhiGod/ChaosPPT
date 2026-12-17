@@ -498,8 +498,49 @@ export function extractControls() {
           e,
           "Native media cannot be hidden inside raster; give it a separate media control",
         );
+      let picture;
+      if (kind === "image" && e.naturalWidth && e.naturalHeight) {
+        const w = e.naturalWidth, h = e.naturalHeight;
+        const sx = bounds.width/w, sy = bounds.height/h;
+        const fit = s.objectFit;
+        const ratio = fit === "contain" ? Math.min(sx,sy) :
+          fit === "none" ? 1 : fit === "scale-down" ? Math.min(1,sx,sy) : Math.max(sx,sy);
+        const plain = s.backgroundColor === "rgba(0, 0, 0, 0)" &&
+          (s.outlineStyle === "none" || !parseFloat(s.outlineWidth)) && s.imageRendering === "auto" &&
+          ["Top","Bottom","Left","Right"].every(side =>
+            !parseFloat(s["padding"+side]) && !parseFloat(s["border"+side+"Width"])) &&
+          ["TopLeft","TopRight","BottomLeft","BottomRight"].every(corner =>
+            !parseFloat(s["border"+corner+"Radius"]));
+        const url = new URL(e.currentSrc || e.src, location.href);
+        const local = url.origin === location.origin && url.pathname.startsWith("/files/");
+        const exact = fit === "fill" ||
+          (["contain","cover"].includes(fit) && Math.abs(sx-sy)*Math.max(w,h) < .01);
+        picture = {
+          width:w, height:h, fit, alt:e.alt,
+          enlargement: Math.round(ratio*100)/100,
+          alphaBox: e.dataset.alphaBox?.split(",").map(Number),
+          reason: !plain ? "box-style" : !exact ? "fit-"+fit :
+            !local ? (e.dataset.alphaBox ? "alpha-trim" : "inline-image") : undefined,
+        };
+        if (local) picture.source = decodeURIComponent(url.pathname.slice(7));
+        // A small sample flags generous clear margins without decoding a second full-size bitmap.
+        if (!picture.alphaBox && /\.png$/i.test(picture.source || "")) {
+          const canvas = document.createElement("canvas");
+          canvas.width = canvas.height = 64;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(e,0,0,64,64);
+          const pixels = ctx.getImageData(0,0,64,64).data;
+          let l=64, t=64, r=-1, b=-1;
+          for (let y=0;y<64;y++) for (let x=0;x<64;x++) if (pixels[(64*y+x)*4+3]>8) {
+            l=Math.min(l,x); t=Math.min(t,y); r=Math.max(r,x); b=Math.max(b,y);
+          }
+          if (r < l) picture.emptySample = true;
+          else if (Math.max(l,t,63-r,63-b)>=8) picture.clearMargin = true;
+        }
+      }
       nodes.push({
         ...base,
+        ...(picture ? {picture} : {}),
         type: kind === "image" ? "image" : "fallback",
         sourceBounds: bounds,
         bounds:
