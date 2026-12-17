@@ -25,6 +25,7 @@
   "dependencies": {
     "@xmldom/xmldom": "^0.9.12",
     "fflate": "^0.8.2",
+    "image-size": "^2.0.4",
     "parse5": "^8.0.1",
     "pdf-lib": "^1.17.1",
     "playwright": "^1.56.0",

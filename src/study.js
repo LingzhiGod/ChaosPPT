@@ -2,6 +2,7 @@ import {readFile,writeFile,mkdir} from "node:fs/promises";
 import path from "node:path";
 import {unzipSync} from "fflate";
 import {parsePart,children,child,attr,descendants,internalLinks,speakerNotes,bodyText} from "./presentation-parts.js";
+import {writeCatalog} from "./study-catalog.js";
 import {readTable,readChart} from "./study-data.js";
 
 // Read the package in presentation order. Do not execute macros, resolve
@@ -21,7 +22,11 @@ export async function study(input,out) {
   const dim=child(doc,"sldSz"), width=1600, unit=width/Number(attr(dim,"cx"));
   if (!Number.isFinite(unit)||unit<=0) throw Error("Missing slide dimensions");
   const size=[width,Math.round(unit*Number(attr(dim,"cy")))];
-  const assets=new Map(),slides=[];
+  const assets=new Map(),slides=[],vectors=[];
+  function register(src){
+    if(!assets.has(src)) assets.set(src,"media/image-"+(assets.size+1)+path.posix.extname(src).toLowerCase());
+    return assets.get(src);
+  }
   for(const entry of children(child(doc,"sldIdLst"),"sldId")) {
     const file=rels.get(attr(entry,"r:id")),slide=parse(file),relationships=internalLinks(parts,file),links=targets(relationships);
     const warnings=[];
@@ -57,10 +62,28 @@ export async function study(input,out) {
             else warnings.push({id,code:"CHART_PART_MISSING"});
           }
         }
-        const src=links.get(attr(descendants(shape,"blip")[0],"r:embed"));
-        if(src&&parts[src]&&/\.(png|jpe?g|webp|gif|svg)$/i.test(src)){
-          if(!assets.has(src)) assets.set(src,"media/image-"+(assets.size+1)+path.posix.extname(src).toLowerCase());
-          item.asset=assets.get(src);
+        const blip=descendants(shape,"blip")[0];
+        if(blip){
+          const src=links.get(attr(blip,"r:embed"));
+          if(src&&parts[src]&&/\.(png|jpe?g|webp|gif|svg)$/i.test(src)) item.asset=register(src);
+          else if(attr(blip,"r:embed")||attr(blip,"r:link")) warnings.push({id,code:"IMAGE_UNAVAILABLE"});
+          const svg=descendants(blip,"svgBlip")[0];
+          if(svg){
+            const target=links.get(attr(svg,"r:embed"));
+            if(target&&parts[target]&&/\.svg$/i.test(target)) vectors.push({item,target});
+            else warnings.push({id,code:"SVG_UNAVAILABLE"});
+          }
+          const rect=child(blip.parentNode,"srcRect");
+          if(rect){
+            const crop={};
+            for(const side of ["l","t","r","b"]){
+              const raw=attr(rect,side)||"0";
+              crop[side]=raw.endsWith("%")?Number(raw.slice(0,-1))/100:Number(raw)/100000;
+            }
+            if(Object.values(crop).every(Number.isFinite)) {
+              if(Object.values(crop).some(Boolean)) item.crop=crop;
+            } else warnings.push({id,code:"INVALID_CROP"});
+          }
         }
         item.fonts=[...new Set(["latin","ea"].flatMap(tag=>descendants(shape,tag).map(n=>attr(n,"typeface"))))];
       }
@@ -71,11 +94,14 @@ export async function study(input,out) {
       effects:descendants(slide,"cTn").filter(n=>n.hasAttribute("presetID")).length});
   }
   if (!slides.length) throw Error("No slides");
+  // Keep existing bitmap IDs stable when a vector alternative is available.
+  for(const {item,target} of vectors) item.vector=register(target);
   const dest=path.resolve(out);
   await mkdir(dest);
   await mkdir(path.join(dest,"media"));
   for(const [part,name] of assets) await writeFile(path.join(dest,name),parts[part],{flag:"wx"});
   await writeFile(path.join(dest,"study.json"),JSON.stringify({size,slides},null,2));
-  return {ok:true,output:dest,pages:slides.length,assets:assets.size,
+  const counts=await writeCatalog(dest,slides,assets,parts,size);
+  return {ok:true,output:dest,...counts,pages:slides.length,assets:assets.size,
     objects:slides.reduce((sum,s)=>sum+s.objects.length,0)};
 }
