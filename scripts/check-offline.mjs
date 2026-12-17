@@ -33,6 +33,10 @@ change icon move=210,0`);
     const waitFor=async id=>page.waitForFunction(id=>location.hash==="#"+id &&
         !document.querySelector("#next").disabled,id);
     await waitFor("a");
+    await page.setViewportSize({width:1920,height:1080});
+    await page.keyboard.press("c");
+    assert.deepEqual(await page.locator("#holder").boundingBox(),{x:0,y:0,width:1920,height:1080});
+    assert(await page.locator("footer").isHidden());
     const frame=page.frames()[1];
     assert(await frame.locator("img").evaluate(e=>e.naturalWidth>0));
     assert.equal(await frame.evaluate(()=>ChaosPPT.motion.state().steps),motionMode==="native"?1:0);
@@ -43,6 +47,9 @@ change icon move=210,0`);
     }
     await page.keyboard.press("ArrowRight");
     await waitFor("b");
+    await page.keyboard.press("Escape");
+    assert(await page.locator("footer").isVisible());
+    assert((await page.locator("#holder").boundingBox()).width<1920);
     assert.deepEqual(errors,[]);
     await page.close();
   }

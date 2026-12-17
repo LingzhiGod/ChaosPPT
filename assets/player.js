@@ -16,11 +16,12 @@ function error(e) {
 }
 function fit() {
   if (!deck) return;
+  const css = getComputedStyle(stage);
   const scale = Math.max(
     0.01,
     Math.min(
-      (stage.clientWidth - 64) / deck.size.width,
-      (stage.clientHeight - 64) / deck.size.height,
+      (stage.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)) / deck.size.width,
+      (stage.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom)) / deck.size.height,
     ),
   );
   holder.style.width = deck.size.width * scale + "px";
@@ -402,6 +403,12 @@ function key(e) {
   }
   if (e.key === "Home") show(0);
   if (e.key === "End") show(deck.slides.length - 1);
+  if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+  if (e.key.toLowerCase() === "c") $("#clean").click();
+  if (e.key === "Escape") {
+    document.body.classList.remove("clean");
+    fit();
+  }
   if (e.key.toLowerCase() === "f") $("#present").click();
 }
 async function fonts() {
@@ -455,7 +462,14 @@ async function load() {
 }
 $("#next").onclick = advance;
 $("#prev").onclick = () => show(index - 1);
+if (new URLSearchParams(location.search).get("clean") === "1")
+  document.body.classList.add("clean");
+$("#clean").onclick = () => {
+  document.body.classList.toggle("clean");
+  fit();
+};
 $("#present").onclick = () => {
+  document.body.classList.remove("clean");
   document.body.classList.toggle("present");
   fit();
 };

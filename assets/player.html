@@ -132,6 +132,10 @@
         z-index: 2;
         max-width: 80%;
       }
+      body.clean { grid-template-rows: minmax(0,1fr); background: black; }
+      body.clean header, body.clean nav, body.clean footer { display: none; }
+      body.clean main { grid-template-columns: minmax(0,1fr); }
+      body.clean #stage { padding: 0; background: black; }
       body.present main {
         grid-template-columns: 1fr;
       }
@@ -160,7 +164,7 @@
     <footer>
       <button id="prev" aria-label="上一页">←</button><span id="counter"></span
       ><button id="next" aria-label="下一页">→</button
-      ><button id="present">演示 / F</button><span id="motion-status"></span
+      ><button id="present">演示 / F</button><button id="clean">纯净 / C</button><span id="motion-status"></span
       ><span id="status">→ / 空格：动画步骤或翻页 · ←：上一页</span>
     </footer>
     <script type="module" src="/__engine/player.js"></script>
