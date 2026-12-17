@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {study} from "./study.js";
 import { parseArgs } from "node:util";
 import { engineVersion, initProject, loadProject } from "./project.js";
 import { startServer } from "./server.js";
@@ -9,6 +10,7 @@ const help = `ChaosPPT ${engineVersion} — DSL, JSON and HTML presentation engi
 
 Usage: chaosppt <command> <project-dir> [options]
 
+  study      Inspect source.pptx --out NEW_DIRECTORY (objects and reusable media)
   init       Create an HTML starter or a minimal JSON/DSL project
   scene      Print normalized design JSON for a DSL or JSON project
   dev        Local preview with keyboard navigation and live reload
@@ -20,6 +22,7 @@ Usage: chaosppt <command> <project-dir> [options]
 
 Options:
   --json                Structured output (all commands)
+  --visual              Add a visual brief to a new project
   --source html|dsl|json  Source type for init (default html)
   --summary             Compact diagnostics and design review (inspect/render/export)
   --incremental         Reuse unchanged static pages on full render, implies --summary
@@ -46,6 +49,8 @@ try {
     strict: true,
     options: {
       json: { type: "boolean" },
+      out: { type: "string" },
+      visual: { type:"boolean" },
       source: { type: "string" },
       summary: { type: "boolean" },
       incremental: { type: "boolean" },
@@ -73,7 +78,8 @@ try {
     if (!root || p.length !== 2)
       throw new Error("Expected command and project directory; use --help");
     const allowed = {
-      init: ["source"],
+      study:["out"],
+      init: ["source","visual"],
       scene: [],
       dev: ["port"],
       playback: [],
@@ -98,7 +104,8 @@ try {
       throw new Error("--slides requires unique, nonempty IDs");
     let result;
     if (command === "playback") result = await checkPlayback(root);
-    if (command === "init") result = { ok: true, ...(await initProject(root, v.source)) };
+    if (command === "study") result = await study(root,v.out);
+    if (command === "init") result = { ok: true, ...(await initProject(root, v.source,v.visual)) };
     if (command === "scene") {
       const { design } = await loadProject(root);
       if (!design) throw Error("scene requires design.json or design.dsl");

@@ -161,12 +161,13 @@ export async function loadProject(root) {
     await safeFile(root, f);
   return { root, manifest };
 }
-export async function initProject(destination, source = "html") {
+export async function initProject(destination, source = "html", visual=false) {
   if (!["html", "dsl", "json"].includes(source)) throw Error("--source expects html, dsl or json");
   const root = path.resolve(destination);
   await mkdir(root, { recursive: true });
   if ((await readdir(root)).length)
     throw new Error("Init destination must be empty");
+  if (visual) await cp(path.join(engineRoot,"assets/design-spec.md"),path.join(root,"design-spec.md"));
   if (source !== "html") {
     const file = "design." + source;
     const dsl = 'deck "Presentation" 1600 900 #ffffff\nstyle title size=72 weight=700 align=center valign=center\npage cover\ntext title 0 0 1320 150 "Presentation" role=title anchor=center\n';
