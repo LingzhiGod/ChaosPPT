@@ -1,4 +1,5 @@
 import { z } from "zod";
+import {templates} from "./templates.js";
 import { parseDSL } from "./dsl.js";
 import { normalizeMotion, normalizeTransition } from "../motion/contract.js";
 
@@ -33,17 +34,23 @@ const layer = z.strictObject({
   rotate: z.number().optional(), shared: id.optional(),
   fit: z.enum(["contain","cover","fill"]).optional(),
   focus: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional(),
-  flow: z.enum(["row","column"]).optional(), gap: z.number().nonnegative().optional(),
+  flow: z.enum(["row","column","stack","orbit","radial","along","wrap","distribute","perspective"]).optional(),
+  weights:z.array(px).optional(),startAngle:z.number().optional(),depth:z.number().positive().max(1).optional(),
+  track:z.array(z.tuple([z.number(),z.number()])).min(2).optional(),
+  justify:z.enum(["start","center","end","space"]).optional(),
+  near:id.optional(),side:z.enum(["center","left","right","top","bottom"]).optional(),
+  offset:z.tuple([z.number(),z.number()]).optional(), gap: z.number().nonnegative().optional(),
   anchor: z.enum(["center","top","bottom","left","right"]).optional(),
   visible: z.boolean().optional(),
   source: z.string().optional(), status: z.enum(["reuse","generate","upgrade"]).optional(),
 });
+const slot=z.strictObject({kind:z.literal("use"),component:id,id,box:layer.shape.box.unwrap()});
 const component = z.strictObject({
   size: z.tuple([px,px]),
-  layers: z.array(layer.extend({
+  layers: z.array(z.union([slot,layer.extend({
     kind:z.enum(["shape","text","image","photo","artwork"]),
     id, box:layer.shape.box.unwrap(),
-  }).omit({ parent:true, flow:true, gap:true, shared:true })).min(1),
+  }).omit({ parent:true, flow:true, gap:true, shared:true })])).min(1),
 });
 const instance = z.strictObject({
   kind:z.literal("use"), id, component:id, box:layer.shape.box.unwrap(),
@@ -151,6 +158,7 @@ export function readDesign(source, filename) {
     const line = lines?.get(where);
     throw Error(filename + (line ? ":" + line : "") + " $." + key + " " + message);
   }
+  try {raw=templates(raw);} catch(err){fail("",err.message);}
   const parsed = schema.safeParse(raw);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];

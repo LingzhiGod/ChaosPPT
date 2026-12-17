@@ -26,15 +26,16 @@ function fields(args, camera=false) {
     const key = token.slice(0, at), v = token.slice(at + 1);
     if (!/^[a-zA-Z]\w*$/.test(key) || Object.hasOwn(out, key))
       throw Error("Invalid or duplicate key " + key);
-    if (key==="polygon") out[key]=v.split("|").map(pair=>pair.split(",").map(Number));
+    if (/^\$\w+$/.test(v)) out[key]=v;
+    else if (key==="polygon") out[key]=v.split("|").map(pair=>pair.split(",").map(Number));
     else if (["stroke","gradient","shadow","innerShadow","glow","corners","region","slice"].includes(key))
       out[key]=v.split(",").map(t=>number.test(t)?Number(t):t);
     else if (camera && key==="focus") out[key]=v;
     else if (key==="nodes") out[key]=v.split(",");
     else if (key==="edges") out[key]=v.split(",").map(edge=>edge.split("-"));
-    else if (key==="points" && v.includes("|")) out[key]=v.split("|").map(pair=>pair.split(",").map(Number));
-    else if (["box", "focus", "move", "skip"].includes(key)) out[key] = v.split(",").map(n => number.test(n) ? Number(n) : NaN);
-    else if (["bevel","opacity","end","width","diameter","intervalMs","clickEvery","rows", "cols", "staggerMs", "scale", "gap", "rotate", "size", "weight", "line", "radius", "durationMs", "delayMs", "order"].includes(key))
+    else if ((key==="points"||key==="track") && v.includes("|")) out[key]=v.split("|").map(pair=>pair.split(",").map(Number));
+    else if (["weights","offset","box", "focus", "move", "skip"].includes(key)) out[key] = v.split(",").map(n => number.test(n) ? Number(n) : NaN);
+    else if (["depth","startAngle","bevel","opacity","end","width","diameter","intervalMs","clickEvery","rows", "cols", "staggerMs", "scale", "gap", "rotate", "size", "weight", "line", "radius", "durationMs", "delayMs", "order"].includes(key))
       out[key] = Number(v);
     else if (key === "visible") out[key] = v === "true" ? true : v === "false" ? false : v;
     else out[key] = v;
@@ -63,6 +64,14 @@ export function parseDSL(source) {
         if (args.length) deck.size = [Number(take()), Number(take())];
         if (args.length) deck.background = take();
         mark("");
+      } else if (op === "theme") {
+        deck.theme={...deck.theme,...fields(args.splice(0))};
+      } else if (op==="variant"||op==="record") {
+        if(op==="variant"&&!current?.size) throw Error("Variant requires a component");
+        const list=op==="record"?(deck.records??=Object.create(null)):(current.variants??=Object.create(null));
+        const name=take();
+        if(Object.hasOwn(list,name)) throw Error("Duplicate "+op+" "+name);
+        list[name]=fields(args.splice(0));
       } else if (op === "style" || op === "asset") {
         const id = take(), key = op === "style" ? "styles" : "assets";
         if (Object.hasOwn(deck[key], id)) throw Error("Duplicate " + op + " " + id);
@@ -79,7 +88,9 @@ export function parseDSL(source) {
         if (op === "component") {
           deck.components ??= Object.create(null);
           if (Object.hasOwn(deck.components,id)) throw Error("Duplicate component " + id);
-          current = { size:[Number(take()),Number(take())], layers:[] };
+          const dimension=v=>number.test(v)?Number(v):v;
+          current = { size:[dimension(take()),dimension(take())], layers:[] };
+          if(args.length) current.props=fields(args.splice(0));
           deck.components[id] = current;
           currentPath = "components." + id;
         } else if (op === "master") {
@@ -104,7 +115,8 @@ export function parseDSL(source) {
         if (!current.id || current.camera) throw Error("Expected one camera per page");
         current.camera=fields(args.splice(0),true);
       } else if (["animate", "transition", "change", "remove"].includes(op)) {
-        if (!current.id) throw Error(op + " requires a slide");
+        if (current.size && op==="animate") current.animations??=[];
+        else if (!current.id) throw Error(op + " requires a slide");
         if (op === "transition") {
           mark(currentPath + ".transition");
           current.transition = { effect: take(), ...(args.length ? { durationMs: Number(take()) } : {}) };
@@ -126,12 +138,18 @@ export function parseDSL(source) {
         const id = take();
         const layer = { kind: op, id };
         if (op === "use") layer.component = take();
-        if (args.length >= 4 && args.slice(0,4).every(n => number.test(n)))
-          layer.box = Array.from({ length: 4 }, () => Number(take()));
+        if (args.length >= 4 && args.slice(0,4).every(n => number.test(n)||/^\$\w+$/.test(n)||n==="auto"))
+          layer.box = Array.from({ length: 4 }, () => {const n=take(); return number.test(n)?Number(n):n;});
         if (["text", "artwork"].includes(op)) layer.text = take();
         const opts = fields(args.splice(0));
         if (["id", "kind", "parent", "text"].some(k => Object.hasOwn(opts, k)))
           throw Error("Use positional arguments and group nesting");
+        if(op==="use") for(const key of Object.keys(opts)) {
+          if(["anchor","shared","variant","bind"].includes(key)) continue;
+          layer.props??=Object.create(null);
+          layer.props[key]=opts[key];
+          delete opts[key];
+        }
         Object.assign(layer, opts);
         if (stack.length) layer.parent = stack.at(-1);
         if (op === "group") stack.push(id);

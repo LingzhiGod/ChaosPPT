@@ -1,3 +1,4 @@
+import {arrange,snap} from "./arrange.js";
 import {planPaint,urlPath} from "./paint.js";
 import {positionGeometry} from "./geometry.js";
 import { readDesign } from "./schema.js";
@@ -20,7 +21,7 @@ function layout(nodes, size, fail) {
   function place(parent, [x,y,w,h]) {
     const items = children.get(parent?.id) || [];
     if (parent && !items.length) fail(parent.path, "Empty group " + parent.id);
-    const flow = parent?.flow, gap = parent?.gap ?? 0;
+    if (parent?.flow) arrange(parent,items,[x,y,w,h],fail);
     for (const [i,n] of items.entries()) {
       if (parent?.localSize) {
         const sx=w/parent.localSize[0], sy=h/parent.localSize[1];
@@ -29,13 +30,9 @@ function layout(nodes, size, fail) {
         if (n.radius) n.radius*=Math.min(sx,sy);
         if (n.kind==="text") n.size=(n.size ?? 32)*Math.min(sx,sy);
       }
-      if (flow) {
-        const row = flow === "row";
-        const step = ((row ? w : h) + gap) / items.length;
-        if (step <= gap) fail(parent.path, "Gap exceeds available space");
-        n.box = row ? [x + step*i,y,step-gap,h] : [x,y + step*i,w,step-gap];
-      }
       if (!n.box) fail(n.path, "Missing box for " + n.id);
+      if(parent?.flow && n.offset && !n.near)
+        n.box=[n.box[0]+n.offset[0],n.box[1]+n.offset[1],...n.box.slice(2)];
       const [dx,dy,width,height] = n.box;
       if (n.anchor) {
         const left = n.anchor === "left" ? x : n.anchor === "right" ? x+w-width : x+(w-width)/2;
@@ -215,6 +212,7 @@ export function compileDesign(source, filename, parsed = readDesign(source, file
     if (!nodes.length) fail(key,"Page requires visible layers");
     const tree = layout(nodes,deck.size,fail);
     updatePositions(slide, previous?.world ?? previous, tree, definitions, fail);
+    snap(tree,fail);
     // Relative edits always use design coordinates, independent of camera.
     const world = slide.camera ? {byId:new Map(nodes.map(n=>[n.id,{box:[...n.box]}]))} : null;
     positionGeometry(tree,slide.camera,deck.size,fail);

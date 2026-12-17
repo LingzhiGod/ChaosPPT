@@ -8,6 +8,10 @@ function instance(item, deck, path, fail, emit, values={index:1,row:1,col:1}) {
   const {id,box,anchor,shared,parent}=item;
   emit({kind:"group",id,box,anchor,shared,parent,localSize:size,cell:item.cell},path);
   for (const [i,child] of layers.entries()) {
+    if (child.kind==="use") {
+      instance({...child,id:id+"-"+child.id,parent:id},deck,path,fail,emit,values);
+      continue;
+    }
     let text=child.text;
     if (text)
       for (const [key,value] of Object.entries(values))
