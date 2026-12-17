@@ -97,6 +97,9 @@ function reviewDeck(slides, summary) {
   const variants = groups(rows, r=>r.variant);
   const coverage = {
     measured:rows.length, variants:variants.length,
+    largeObjectLayouts:rows.filter(r=>r.visual?.composition).length,
+    readingLayouts:rows.filter(r=>r.visual?.reading).length,
+    componentLayouts:rows.filter(r=>r.visual?.components).length,
     titles:rows.filter(r=>r.heading).length, headingCompared:0, backgroundCompared:0,
     roleCompared:0,
   };
@@ -157,6 +160,15 @@ function motionReview(plans, summary) {
     return {id:p.slideId,events:p.events,units,
       pattern:JSON.stringify([p.transition?.effect,pattern])};
   });
+  // Inspect what changes per page, independently of the raw effect count.
+  const animated=rows.filter(r=>r.events.length);
+  const simple=animated.filter(r=>r.events.every(e=>e.step===r.events[0].step&&
+    e.startMs===r.events[0].startMs&&["fade-in","reveal-in"].includes(e.effect)));
+  summary.motion.animatedPages=animated.length;
+  summary.motion.clicks=plans.reduce((sum,p)=>sum+(p?.steps??0),0);
+  if(simple.length>=3&&simple.length>=animated.length*.7&&!summary.motion.transitions&&
+      !summary.motion.review&&plans.every(p=>Number.isInteger(p?.steps)))
+    summary.review.push({code:"SINGLE_BEAT_MOTION",slides:simple.map(r=>r.id),animated: animated.length});
   const events = rows.flatMap(r=>r.events);
   const familyOf = e=>e.effect.split("-")[0];
   summary.motion.distribution = Object.fromEntries(groups(events,familyOf)

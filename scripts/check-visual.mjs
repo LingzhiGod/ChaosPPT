@@ -94,8 +94,17 @@ const pixel=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 try {
   await writeFile(file("design.dsl"),source);
   for(const name of ["paper.png","ref.png","low.png"]) await writeFile(file(name),pixel);
+  const brief=["- 模式 = redesign","- 交付 = live","- 代表页 = first","- 方案 A = ref.png","- 方案 B = low.png"].join("\n");
+  await writeFile(file("design-spec.md"),brief);
   const boards=await buildProject(root,{boards:true,scale:1});
   assert(boards.ok);
+  const review=await json(".chaosppt-preview/summary.json");
+  assert.equal(review.direction.coverage.referencePages,1);
+  assert(review.direction.pending.includes("两个方案文件内容相同"));
+  assert.match(await readFile(file(".chaosppt-preview/art-review.html"),"utf8"),/隐藏文字/);
+  assert.match(await readFile(file(".chaosppt-preview/cues.md"),"utf8"),/点击 1/);
+  await writeFile(file("design-spec.md"),brief+"\n- 选择依据 = revised");
+  await assert.rejects(verifyProject(root,{preview:true}),/visual brief/);
   const comparison=await json(".chaosppt-preview/comparisons.json");
   assert.deepEqual(comparison.map(c=>c.step),["static",0,1,"static"]);
   assert(!comparison[1].layers.some(l=>l.id==="a-label"));

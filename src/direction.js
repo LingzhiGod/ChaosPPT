@@ -7,6 +7,29 @@ const escape=s=>String(s??"").replaceAll("&","&amp;").replaceAll("<","&lt;")
   .replaceAll(">","&gt;").replaceAll('"',"&quot;");
 const hash=b=>createHash("sha256").update(b).digest("hex");
 
+// Derive presenter cues from actual click groups. Never invent cue text.
+export function presenterCues(manifest,plans,design) {
+  const lines=["# 放映提示","","页内点击与翻页分开计算。时间是本步最后一个效果的计划结束时间。",""];
+  for(const p of plans){
+    const slide=manifest.slides.find(s=>s.id===p.slideId);
+    const page=design?.pages.get(p.slideId);
+    lines.push("## "+p.slideId+"  "+(slide?.title??""),
+      "",p.steps+" 次页内点击"+(p.transition?.effect!=="none"?" · "+p.transition.effect:""),"");
+    if(slide?.notes) lines.push(slide.notes.split(/\r?\n/)[0],"");
+    for(let i=0;i<=p.steps;i++){
+      const batch=p.events.filter(e=>e.step===i);
+      if(!batch.length) continue;
+      const end=Math.max(...batch.map(e=>e.startMs+e.durationMs));
+      const targets=batch.map(e=>page?.byId.get(e.controlId)?.text?.replace(/\s+/g," ")||e.controlId);
+      lines.push("- "+(i?"点击 "+i:"自动")+" · "+end+" ms · "+batch.length+" 个对象 · "+
+        [...new Set(batch.map(e=>e.effect))].join(" / ")+" · "+targets.slice(0,4).map(v=>v.slice(0,40)).join("、")+
+        (targets.length>4?" 等":""));
+    }
+    lines.push("");
+  }
+  return lines.join("\n");
+}
+
 // This is a record of evidence, never a score or an export requirement.
 export async function brief(root) {
   const fields=new Map(),concepts=[],pending=[];

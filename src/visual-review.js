@@ -1,6 +1,41 @@
 const round=v=>Math.round(v*1000)/1000;
 const area=n=>n.bounds.width*n.bounds.height;
 
+// Soft spatial distribution of reading material. Small labels still
+// contribute even when no single element qualifies as a large subject.
+function readingMap(nodes,w,h) {
+  const map=Array(48).fill(0);
+  for(const n of nodes) {
+    if(["title","page-title","h1","footer","page-number"].includes(n.role)) continue;
+    const b=n.bounds,text=n.type==="richtext";
+    if(!text&&Math.min(b.width/w,b.height/h)<.009) continue;
+    const x=Math.max(0,Math.min(5,(b.x+b.width/2)/w*6-.5));
+    const y=Math.max(0,Math.min(3,(b.y+b.height/2)/h*4-.5));
+    const weight=Math.sqrt(area(n));
+    for(const col of new Set([Math.floor(x),Math.ceil(x)]))
+      for(const row of new Set([Math.floor(y),Math.ceil(y)]))
+        map[(text?0:24)+row*6+col]+=weight*(1-Math.abs(col-x))*(1-Math.abs(row-y));
+  }
+  const norm=Math.hypot(...map);
+  return norm?map.map(n=>round(n/norm)):null;
+}
+
+function similarReadings(rows,push) {
+  const used=new Set();
+  for(const a of rows){
+    if(!a.visual.reading||used.has(a)) continue;
+    const group=rows.filter(b=>!used.has(b)&&b.visual.reading&&
+      a.visual.reading.reduce((score,x,i)=>score+x*b.visual.reading[i],0)>.9);
+    if(group.length<3||group.every(b=>b.visual.composition&&b.visual.composition===a.visual.composition)
+        ||a.purpose&&group.every(b=>b.purpose===a.purpose)) continue;
+    push("SIMILAR_READING_LAYOUT",group);
+    group.forEach(b=>used.add(b));
+  }
+  const list=rows.filter(r=>r.visual.textAndRules);
+  if(list.length>=3&&!(list[0].purpose&&list.every(r=>r.purpose===list[0].purpose)))
+    push("TEXT_AND_RULES",list);
+}
+
 // Signals are weak evidence. Never block export or infer topic or style.
 export function composition(scene,design) {
   const {width:w,height:h}=scene.size;
@@ -37,6 +72,10 @@ export function composition(scene,design) {
   const main=body.filter(n=>area(n)>total*.035);
   const groups=(scene.groups??[]).filter(n=>!n.master);
   return {hints,center,dominant:round(dominant),
+    reading:readingMap(body,w,h),
+    textAndRules:words.length>=5&&letters>=40&&graphic.length>0&&
+      nodes.length===body.length&&graphic.every(n=>n.type==="shape"&&
+        Math.min(n.bounds.width/w,n.bounds.height/h)<.009),
     composition:main.length>=2?signature(main):null,
     components:groups.length>=2?signature(groups):null,
     continuous:design?.transition?.effect==="morph"};
@@ -48,6 +87,7 @@ export function visualAdvice(rows,partial) {
   for (const r of rows) for (const {code,...extra} of r.visual?.hints??[]) push(code,[r],extra);
   if(partial) return result;
   const active=rows.filter(r=>r.visual&&!r.visual.continuous&&!r.compare);
+  similarReadings(active,push);
   for (const [field,code] of [["composition","REPEATED_COMPOSITION"],["components","REPEATED_COMPONENT_PATTERN"]]) {
     const patterns=new Map();
     for(const r of active) {

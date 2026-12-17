@@ -1,5 +1,11 @@
 # 从参考到实渲
 
+阅读 `summary.json` 时先看 `direction.coverage`。没有绑定参考图会提示 `NO_REFERENCE_IMAGE`。打开 `art-review.html` 比较候选和实渲，拿掉文字后再看内容关系是否还成立。
+- `SIMILAR_READING_LAYOUT` 按文字与图像的空间分布聚类。检查连续换标题却没改变阅读路径的页面。
+- `TEXT_AND_RULES` 提醒复看主要靠文字与细线承载的段落。若留白服务于讲述，可以保留。
+- `SINGLE_BEAT_MOTION` 提醒复看多数动作同时出现的整稿。按 `cues.md` 逐次推进，核对讲述、对象变化和停顿。无需为消除提示添加无关效果。
+- `SUBTITLE_AREA` 只核对已声明的底部预留区内的文本框。另看原图、图表及运动途中是否被遮挡。
+
 ```text
 page start ref=goal.png fidelity=faithful
 expect photo 0 0 1600 900 asset=clean.png plane=background

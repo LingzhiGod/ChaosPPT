@@ -1,4 +1,4 @@
-import {brief,directionBoard} from "./direction.js";
+import {brief,directionBoard,presenterCues} from "./direction.js";
 import path from "node:path";
 import {
   readFile,
@@ -701,6 +701,10 @@ export async function buildProject(
     const payload = summary ? compactReport({
       ...response, motionMode: (formats.includes("pptx") || formats.includes("html")) ? motionMode : undefined,
     }, conversion.slides) : response;
+    if((boards||formats.includes("pptx")||formats.includes("html"))&&effectiveMotion.length&&motionMode!=="static"){
+      await writeFile(path.join(temp,"cues.md"),presenterCues(project.manifest,effectiveMotion,project.design));
+      payload.cues="cues.md";
+    }
     if (boards) await directionBoard(temp,project,images,report,payload,plan);
     if (summary && !formats.length) {
       await writePreviewIndex(temp, project.manifest, images, payload);
