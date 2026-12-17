@@ -32,4 +32,11 @@ for (const s of slides) {
 slides[4].review.heading="B";
 assert.equal(compactReport(report).reviewCoverage.headingCompared,5);
 assert.deepEqual(codes({...report,motionMode:"static"}),["TITLE_VARIANT"]);
+const waves=slides.map((s,i)=>({...s,motion:{...s.motion,events:Array.from({length:100},
+  (_,j)=>({effect:"reveal-in",trigger:j?"with-previous":"on-click",step:1,
+    durationMs:240,startMs:j*(i+20)}))}}));
+const waveReport=compactReport({slides:waves,ok:true});
+assert.equal(waveReport.motion.distribution.reveal,500);
+assert.equal(waveReport.motion.sequences,5);
+assert(!waveReport.review.some(r=>r.code.endsWith("_MOTION")));
 console.log("PASS · review coverage, style names, motion repetition and intentional static output");

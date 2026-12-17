@@ -129,19 +129,36 @@ function reviewDeck(slides, summary) {
 }
 
 function motionReview(plans, summary) {
-  const rows = plans.filter(Boolean).map(p=>({
-    id:p.slideId, events:p.events,
-    pattern:JSON.stringify(p.events.map(e=>[e.effect,e.direction,e.trigger])),
-  }));
+  // Count a coordinated run of simultaneous/staggered marks once. Keep
+  // raw totals for diagnostics and separate click beats and effect changes.
+  const rows = plans.filter(Boolean).map(p=>{
+    const beats = [];
+    for (const e of p.events) {
+      const last = beats.at(-1);
+      if (last && e.trigger === "with-previous" && e.effect === last.effect &&
+          e.step === last.step && e.durationMs === last.durationMs)
+        last.run.push(e);
+      else beats.push({...e,run:[e]});
+    }
+    const units = beats.flatMap(b=>b.run.length >= 4 ? [b] : b.run);
+    const pattern = beats.map(b=>[b.effect,b.trigger,b.run.map(e=>
+      [e.direction,e.startMs,e.durationMs])]);
+    return {id:p.slideId,events:p.events,units,
+      pattern:JSON.stringify([p.transition?.effect,pattern])};
+  });
   const events = rows.flatMap(r=>r.events);
-  const families = groups(events,e=>e.effect.split("-")[0]).sort((a,b)=>b.length-a.length);
-  summary.motion.distribution = Object.fromEntries(families.map(g=>[g[0].effect.split("-")[0],g.length]));
+  const familyOf = e=>e.effect.split("-")[0];
+  summary.motion.distribution = Object.fromEntries(groups(events,familyOf)
+    .map(g=>[familyOf(g[0]),g.length]));
+  const units = rows.flatMap(r=>r.units);
+  summary.motion.sequences = units.length;
+  const families = groups(units,familyOf).sort((a,b)=>b.length-a.length);
   const dominant = families[0];
-  if (events.length >= 10 && dominant.length >= .8*events.length && !summary.motion.review) {
+  if (units.length >= 10 && dominant.length >= .8*units.length && !summary.motion.review) {
     const family = dominant[0].effect.split("-")[0];
     const affected = rows.filter(p=>p.events.some(e=>e.effect.startsWith(family+"-")));
     if (affected.length >= 3) summary.review.push({
-      code:"DOMINANT_MOTION",family,count:dominant.length,total:events.length,slides:affected.map(p=>p.id),
+      code:"DOMINANT_MOTION",family,count:dominant.length,total:units.length,slides:affected.map(p=>p.id),
     });
   }
   for (let i=0;i<rows.length;) {

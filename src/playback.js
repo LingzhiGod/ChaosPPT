@@ -17,7 +17,7 @@ function morphRisks() {
   const area = holder.getBoundingClientRect();
   const items = [];
   const idOf = e => e.dataset.pptxId || e.dataset.pptxGroup;
-  function add(e, side, dx, dy, moving = false) {
+  function add(e, side, dx, dy, moving = false, clone = null) {
     if (e.ownerDocument.defaultView.getComputedStyle(e).visibility !== "visible") return;
     const text = e.dataset.pptx === "text";
     if (!text && !moving) return;
@@ -27,7 +27,7 @@ function morphRisks() {
     if (text) range.selectNodeContents(e);
     for (const r of text ? range.getClientRects() : [bounds]) {
       if (!r.width || !r.height) continue;
-      items.push({side, id:idOf(e), value:text ? e.innerText : null,
+      items.push({side, clone, id:idOf(e), value:text ? e.innerText : null,
         x:r.left+dx, y:r.top+dy, w:r.width, h:r.height});
     }
   }
@@ -43,7 +43,7 @@ function morphRisks() {
       const keys = a.effect.getKeyframes();
       return ["left","top","width","height","rotate","transform"].some(k=>keys[0][k]!==keys.at(-1)[k]);
     });
-    add(target,"shared",0,0,moving);
+    add(target,"shared",0,0,moving,clone);
   }
   const hits = new Map();
   for (const [i,a] of items.entries()) {
@@ -51,6 +51,26 @@ function morphRisks() {
       const b = items[j];
       if (a.side===b.side && (a.side!=="shared" || a.id===b.id)) continue;
       if (a.value===b.value || (!a.value && !b.value)) continue;
+      if (a.clone && b.clone && (!a.value || !b.value)) {
+        // A label painted on top of a moving plate is not occluded by it.
+        // Keep checking foreground shapes crossing text, even inside a group.
+        const [label, plate] = a.value ? [a,b] : [b,a];
+        const behind = plate.clone.compareDocumentPosition(label.clone) & Node.DOCUMENT_POSITION_FOLLOWING;
+        const covered = items.some(p=>p.clone && !p.value &&
+          p.x <= label.x && p.y <= label.y && p.x+p.w >= label.x+label.w &&
+          p.y+p.h >= label.y+label.h &&
+          (p.clone.compareDocumentPosition(label.clone) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+          (p === plate || plate.clone.compareDocumentPosition(p.clone) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+          p.clone.getAnimations().some(a=>{
+            const frames = a.effect.getKeyframes();
+            const labelFrames = label.clone.getAnimations()[0]?.effect.getKeyframes();
+            if (!labelFrames) return false;
+            const delta=(list,k)=>parseFloat(list.at(-1)[k])-parseFloat(list[0][k]);
+            return ["left","top"].every(k=>Math.abs(delta(frames,k)-delta(labelFrames,k))<2);
+          }));
+        if (behind && (plate.clone.dataset.sharedKey === label.clone.dataset.sharedKey || covered))
+          continue;
+      }
       const width = Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x);
       const height = Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);
       if (width<=2 || height<=2 || width*height < .15*Math.min(a.w*a.h,b.w*b.h)) continue;

@@ -32,6 +32,19 @@ try {
   const second=await checkPlayback(root);
   assert(second.ok);
   assert.deepEqual(second.review,[]);
+  await write(`deck "Paired" 800 450 #ffffff
+page one
+group chip 40 50 100 80 shared=chip
+shape plate 40 50 100 80 fill=#333333
+text label 40 50 100 80 "A" size=32 color=#ffffff align=center valign=center
+end
+page two
+transition morph 100
+group chip 580 50 100 80 shared=chip
+shape plate 580 50 100 80 fill=#333333
+text label 580 50 100 80 "A" size=32 color=#ffffff align=center valign=center
+end`);
+  assert.deepEqual((await checkPlayback(root)).review,[]);
   console.log("PASS · short transitions, moving shapes, overlapping text and click steps");
 } finally {
   await rm(root,{recursive:true,force:true});
