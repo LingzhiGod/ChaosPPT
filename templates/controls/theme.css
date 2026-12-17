@@ -46,6 +46,8 @@ h1 {
 }
 .badge {
   display: inline-block;
+  text-align: center;
+  align-content: center;
   background: #18352c;
   color: #f4f3eb;
   padding: 8px 16px;

@@ -13,12 +13,16 @@ export function extractControls() {
     controls = [],
     roots = [];
   const err = (e, message) => {
-    throw new Error(
+    const error = new Error(
       `[${e?.dataset?.pptxId || e?.dataset?.pptxGroup || e?.id || e?.tagName || "slide"}] ${message}`,
     );
+    const owner = e?.closest("[data-pptx-id],[data-pptx-group]");
+    error.elementId = e?.dataset?.elementId || owner?.dataset.pptxId || owner?.dataset.pptxGroup || e?.id;
+    throw error;
   };
+  const frames = new WeakMap();
   const rect = (e) => {
-    const r = e.getBoundingClientRect();
+    const r = frames.get(e)?.rect ?? e.getBoundingClientRect();
     return { x: r.x, y: r.y, width: r.width, height: r.height };
   };
   const color = (v, e) => {
@@ -48,15 +52,21 @@ export function extractControls() {
       err(e, "Use DOM order, not z-index, for control stacking");
     if (
       s.transform !== "none" ||
-      s.rotate !== "none" ||
       s.translate !== "none" ||
       s.scale !== "none" ||
       s.perspective !== "none"
     )
       err(
         e,
-        "Transformed controls are not supported; put the transformed content inside an explicit raster control",
+        "Use the CSS rotate property for centered rotation, or raster for other transforms",
       );
+    if (s.rotate !== "none" && !frames.has(e)) {
+      try {
+        frames.set(e, window.ChaosPPT.controlFrame(e));
+      } catch (error) {
+        err(e, error.message);
+      }
+    }
     if (s.mixBlendMode !== "normal" || s.backdropFilter !== "none")
       err(e, "Backdrop-dependent effects cannot be isolated as a control");
     if (
@@ -178,6 +188,8 @@ export function extractControls() {
     let decorations=s.textDecorationLine;
     for(let ancestor=e;ancestor;ancestor=ancestor.parentElement){const a=getComputedStyle(ancestor);if(a.textDecorationLine!=='none'){if(a.textDecorationStyle!=='solid'||a.textDecorationColor!==s.color)err(e,'Nested decoration color/style cannot be represented by this text control');decorations+=' '+a.textDecorationLine;}if(ancestor.getAttribute('data-pptx')==='text')break;}
     return {
+      fontFamily: s.fontFamily,
+      fontWeight: s.fontWeight,
       fontFace: s.fontFamily
         .split(",")[0]
         .trim()
@@ -275,6 +287,32 @@ export function extractControls() {
           paragraphs.at(-1).runs.push({ text: pieces[i], style: run.style });
       }
     }
+    const box = surface(e, s);
+    const padding = ["Top", "Right", "Bottom", "Left"].map(
+      (k) => parseFloat(s["padding" + k]) + parseFloat(s["border" + k + "Width"]),
+    );
+    const lineHeight = s.lineHeight === "normal"
+      ? style.fontSize * 1.2
+      : parseFloat(s.lineHeight);
+    const singleLine = s.whiteSpace === "nowrap" && paragraphs.length === 1;
+    let align = ["left", "center", "right", "justify"].includes(s.textAlign)
+      ? s.textAlign
+      : "left";
+    let valign = s.alignContent === "center" ? "middle" : "top";
+    // Older decks use shrink-to-fit badges without explicit alignment.
+    // Infer centering only when the text already fills the padded content box.
+    if (singleLine && (box.fill || box.line) && s.display === "inline-block" &&
+        padding[0] === padding[2] && padding[1] === padding[3]) {
+      const bounds = rect(e);
+      const range = document.createRange();
+      range.selectNodeContents(e);
+      const width = range.getBoundingClientRect().width;
+      if (Math.abs(bounds.height - padding[0] - padding[2] - lineHeight) <= 1 &&
+          Math.abs(bounds.width - padding[1] - padding[3] - width) <= 1) {
+        if (s.textAlign === "start") align = "center";
+        if (s.alignContent === "normal") valign = "middle";
+      }
+    }
     return {
       paragraphs,
       text: paragraphs
@@ -282,18 +320,11 @@ export function extractControls() {
         .join("\n"),
       style,
       wrap: s.whiteSpace !== "nowrap",
-      align: ["left", "center", "right", "justify"].includes(s.textAlign)
-        ? s.textAlign
-        : "left",
-      lineHeight:
-        s.lineHeight === "normal"
-          ? style.fontSize * 1.2
-          : parseFloat(s.lineHeight),
-      padding: ["Top", "Right", "Bottom", "Left"].map(
-        (k) =>
-          parseFloat(s["padding" + k]) + parseFloat(s["border" + k + "Width"]),
-      ),
-      ...surface(e, s),
+      align,
+      valign,
+      lineHeight,
+      padding,
+      ...box,
     };
   }
   try {
@@ -391,6 +422,11 @@ export function extractControls() {
         err(e, "Unknown control type: " + kind);
       const id = e.dataset.pptxId || e.dataset.pptxGroup,
         bounds = rect(e);
+      const rotation = frames.get(e)?.angle;
+      if (rotation && kind === "image" &&
+          (bounds.x < 0 || bounds.y < 0 || bounds.x + bounds.width > size.width ||
+           bounds.y + bounds.height > size.height))
+        err(e, "Keep the unrotated image inside the slide for picture capture");
       if (bounds.width <= 0 || bounds.height <= 0)
         err(e, "Controls require a nonempty CSS box");
       const objectName =
@@ -403,6 +439,7 @@ export function extractControls() {
         sourceId: id,
         domId: e.dataset.chaospptExportId,
         bounds,
+        ...(rotation ? { rotation } : {}),
       };
       children.push(objectName);
       controls.push({ id, type: kind, objectName });
@@ -526,7 +563,7 @@ export function extractControls() {
         {
           code: "CONTROL_INVALID",
           severity: "error",
-          elementId: null,
+          elementId: e.elementId || null,
           message: e.message,
         },
       ],

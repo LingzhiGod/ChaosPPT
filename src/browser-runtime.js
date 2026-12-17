@@ -5,6 +5,39 @@
   let closed = false;
   const api = {
     version: 1,
+    // DrawingML stores an unrotated frame and a rotation about its center.
+    // Measuring the visual bounding rectangle would inflate tilted objects.
+    controlFrame(e) {
+      const s = getComputedStyle(e);
+      if (s.rotate === "none") return { rect: e.getBoundingClientRect(), angle: 0 };
+      const angle = Number(s.rotate.replace(/deg$/, ""));
+      if (
+        !s.rotate.endsWith("deg") ||
+        !Number.isFinite(angle) ||
+        s.direction !== "ltr" ||
+        (s.display === "inline" && e.tagName !== "IMG") ||
+        !["image", "shape", "text"].includes(e.dataset.pptx)
+      )
+        throw new Error("Use 2D CSS rotate on an image, block shape or text box");
+      const [ox, oy] = s.transformOrigin.split(" ").map(parseFloat);
+      const original = e.getAttribute("style");
+      try {
+        e.style.setProperty("transition", "none", "important");
+        e.style.setProperty("rotate", "none", "important");
+        const rect = e.getBoundingClientRect();
+        if (
+          s.rotate !== "none" ||
+          !["view-box", "border-box"].includes(s.transformBox) ||
+          Math.abs(ox - rect.width / 2) > 0.01 ||
+          Math.abs(oy - rect.height / 2) > 0.01
+        )
+          throw new Error("Rotation requires a fixed angle and a centered transform-origin");
+        return { rect, angle: angle % 360 };
+      } finally {
+        if (original === null) e.removeAttribute("style");
+        else e.setAttribute("style", original);
+      }
+    },
     waitUntil(promise) {
       if (closed)
         throw new Error(

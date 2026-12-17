@@ -1,3 +1,28 @@
+// WPS drops effects on descendants of a group. Splice only ancestor groups
+// into their original stacking positions. All bounds are slide-absolute.
+export function exposeMotionTargets(scene, events) {
+  if (!scene.groups?.length || !events.length) return [];
+  const targets = new Set(events.map((e) => e.controlId));
+  const groups = new Map(scene.groups.map((g) => [g.objectName, g]));
+  const parents = new Map();
+  for (const group of scene.groups)
+    for (const child of group.children) parents.set(child, group.objectName);
+  const removed = new Set();
+  for (const control of scene.controls) {
+    if (!targets.has(control.id)) continue;
+    for (let name = parents.get(control.objectName); name; name = parents.get(name))
+      removed.add(name);
+  }
+  if (!removed.size) return [];
+  const expand = (name) => removed.has(name)
+    ? groups.get(name).children.flatMap(expand)
+    : [name];
+  scene.roots = scene.roots.flatMap(expand);
+  scene.groups = scene.groups.filter((g) => !removed.has(g.objectName));
+  scene.controls = scene.controls.filter((c) => !removed.has(c.objectName));
+  return [...removed].map((name) => groups.get(name).controlId);
+}
+
 export function resolveSceneMotion(scene, plan) {
   const byId = new Map(
     [...(scene.nodes || []), ...(scene.groups || [])]

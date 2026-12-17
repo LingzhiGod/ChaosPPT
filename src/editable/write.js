@@ -8,6 +8,7 @@ export function writeEditableScene(slide, scene, temp) {
         y: b.y / 96,
         w: b.width / 96,
         h: b.height / 96,
+        ...(n.rotation ? { rotate: n.rotation } : {}),
         objectName: n.objectName,
       };
     if (n.type === "richtext") {
@@ -19,7 +20,7 @@ export function writeEditableScene(slide, scene, temp) {
         fontSize: n.style.fontSize * 0.75,
         wrap: n.wrap,
         fit: "none",
-        valign: "top",
+        valign: n.valign,
         color: n.style.color.color,
         fill: n.fill
           ? {

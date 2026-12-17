@@ -1,14 +1,15 @@
 import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { resolveSceneMotion } from "../motion/resolve.js";
+import { exposeMotionTargets, resolveSceneMotion } from "../motion/resolve.js";
 import { extractControls } from "./controls.js";
 import { extractScene } from "./extract.js";
+import { resolveFonts } from "./fonts.js";
 import { captureBackground } from "../media.js";
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 
-async function isolate(page, domId) {
-  await page.evaluate((id) => {
+async function isolate(page, node) {
+  return page.evaluate(({ id, rotation }) => {
     const target = document.querySelector(`[data-chaosppt-export-id="${id}"]`);
     if (!target) throw new Error("Missing capture target");
     const keep = [target, ...target.querySelectorAll("*")].filter(
@@ -20,18 +21,28 @@ async function isolate(page, domId) {
     style.textContent =
       "html,body { background:transparent!important; } body,body * { visibility:hidden!important; } [data-chaosppt-capture-keep] { visibility:visible!important; }";
     document.head.append(style);
-  }, domId);
+    if (!rotation) return null;
+    // Capture the original pixels once. PowerPoint applies the angle.
+    const original = target.getAttribute("style");
+    target.style.setProperty("rotate", "none", "important");
+    return { id, original };
+  }, { id: node.domId, rotation: node.rotation });
 }
-async function restore(page) {
-  await page.evaluate(() => {
+async function restore(page, rotated) {
+  await page.evaluate((saved) => {
     document.getElementById("chaosppt-isolation-style")?.remove();
+    if (saved) {
+      const e = document.querySelector(`[data-chaosppt-export-id="${saved.id}"]`);
+      if (saved.original === null) e.removeAttribute("style");
+      else e.setAttribute("style", saved.original);
+    }
     document
       .querySelectorAll("[data-chaosppt-capture-keep]")
       .forEach((e) => e.removeAttribute("data-chaosppt-capture-keep"));
-  });
+  }, rotated);
 }
-export async function captureEditableScene(page, media, temp, slideId, motion) {
-  const explicit = await page.evaluate(extractControls);
+export async function captureEditableScene(page, media, temp, slideId, motion, keepMotionGroups = false, controls) {
+  const explicit = controls === undefined ? await page.evaluate(extractControls) : controls;
   if (explicit?.errors.length)
     throw new Error(explicit.errors.map((e) => e.message).join("; "));
   const scene = explicit?.scene || (await page.evaluate(extractScene));
@@ -39,8 +50,9 @@ export async function captureEditableScene(page, media, temp, slideId, motion) {
   try {
     for (const node of scene.nodes) {
       if (!["image", "fallback"].includes(node.type)) continue;
+      let rotated;
       try {
-        if (!node.captureDocument) await isolate(page, node.domId);
+        if (!node.captureDocument) rotated = await isolate(page, node);
         const options = {
           type: "png",
           omitBackground: true,
@@ -125,7 +137,7 @@ export async function captureEditableScene(page, media, temp, slideId, motion) {
         await writeFile(path.join(temp, file), bytes);
         node.asset = { file, sha256: sha(bytes) };
       } finally {
-        await restore(page);
+        await restore(page, rotated);
       }
     }
   } finally {
@@ -161,6 +173,10 @@ export async function captureEditableScene(page, media, temp, slideId, motion) {
       };
     }
   }
+  await resolveFonts(page, scene);
+  const ungroupedForMotion = motion && !keepMotionGroups
+    ? exposeMotionTargets(scene, motion.events)
+    : [];
   if (motion) scene.motion = resolveSceneMotion(scene, motion);
   const counts = {
     text: 0,
@@ -184,6 +200,7 @@ export async function captureEditableScene(page, media, temp, slideId, motion) {
     slideId,
     authoringMode: scene.authoringMode || "legacy-inference",
     controls: scene.controls || [],
+    ungroupedForMotion,
     counts,
     fontRequirements: [
       ...new Set(
@@ -192,11 +209,9 @@ export async function captureEditableScene(page, media, temp, slideId, motion) {
           .flatMap((n) =>
             n.type === "richtext"
               ? [
-                  n.style.fontFace,
-                  ...n.paragraphs.flatMap((p) =>
-                    p.runs.map((r) => r.style.fontFace),
-                  ),
-                ]
+                  n.style,
+                  ...n.paragraphs.flatMap((p) => p.runs.map((r) => r.style)),
+                ].flatMap((s) => [s.fontFace, s.eastAsianFont].filter(Boolean))
               : [n.style.fontFace],
           ),
       ),

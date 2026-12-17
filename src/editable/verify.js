@@ -124,6 +124,10 @@ export async function verifyEditableSlide({
     );
     const xfrm = first(o, "a:xfrm");
     check(!!xfrm, "editable transform");
+    check(
+      Number(xfrm.getAttribute("rot") || 0) === Math.round((n.rotation ?? 0) * 60000),
+      "editable object rotation: " + name,
+    );
     const off = first(xfrm, "a:off"),
       ext = first(xfrm, "a:ext");
     check(!!off && !!ext, "editable geometry");
@@ -155,6 +159,11 @@ export async function verifyEditableSlide({
         "rich text wrapping policy",
       );
       const bodyPr = first(body, "a:bodyPr");
+      if (n.valign)
+        check(
+          bodyPr.getAttribute("anchor") === (n.valign === "middle" ? "ctr" : "t"),
+          "rich text vertical alignment",
+        );
       for (const [attr, index] of [
         ["tIns", 0],
         ["rIns", 1],
@@ -174,6 +183,17 @@ export async function verifyEditableSlide({
         "native paragraph count",
       );
       for (let p = 0; p < paragraphs.length; p++) {
+        const paragraphProps = first(paragraphs[p], "a:pPr");
+        check(
+          paragraphProps?.getAttribute("algn") ===
+            { left: "l", center: "ctr", right: "r", justify: "just" }[n.align],
+          "rich text horizontal alignment",
+        );
+        if (n.valign === "middle" && !n.wrap && paragraphs.length === 1)
+          check(
+            first(paragraphProps, "a:spcPct")?.getAttribute("val") === "100000",
+            "centered label line spacing",
+          );
         const runs = Array.from(paragraphs[p].childNodes).filter(
           (e) => e.nodeName === "a:r",
         );
@@ -199,7 +219,9 @@ export async function verifyEditableSlide({
             first(props, "a:srgbClr")?.getAttribute("val") ===
               expected.style.color.color &&
               first(props, "a:latin")?.getAttribute("typeface") ===
-                expected.style.fontFace,
+                expected.style.fontFace &&
+              first(props, "a:ea")?.getAttribute("typeface") ===
+                (expected.style.eastAsianFont || expected.style.fontFace),
             "rich text run color/font",
           );
         }

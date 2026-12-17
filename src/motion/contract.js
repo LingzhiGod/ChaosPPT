@@ -140,8 +140,9 @@ export function effectFrames(event, bounds, size) {
       down: [0, size.height - bounds.y],
     };
     const [x, y] = offsets[event.direction];
-    from = { transform: `translate(${x}px, ${y}px)` };
-    to = { transform: "translate(0px, 0px)" };
+    // Independent translation stays in slide axes even when the object rotates.
+    from = { translate: `${x}px ${y}px` };
+    to = { translate: "0px 0px" };
   } else {
     const clips = {
       left: "inset(0 100% 0 0)",

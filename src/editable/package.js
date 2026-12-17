@@ -63,7 +63,9 @@ function runProperties(doc, tag, s) {
     ]),
   );
   for (const tag of ["a:latin", "a:ea", "a:cs"])
-    e.appendChild(xml(doc, tag, { typeface: s.fontFace }));
+    e.appendChild(xml(doc, tag, {
+      typeface: tag === "a:ea" ? s.eastAsianFont || s.fontFace : s.fontFace,
+    }));
   return e;
 }
 function assembleControls(doc, tree, objects, scene, next) {
@@ -76,8 +78,12 @@ function assembleControls(doc, tree, objects, scene, next) {
   for (const n of scene.nodes.filter((n) => n.type === "richtext")) {
     const object = names.get(n.objectName),
       body = object.getElementsByTagName("p:txBody")[0];
-    const bodyPr=body.getElementsByTagName('a:bodyPr')[0];
-    for(const [attr,index] of [['tIns',0],['rIns',1],['bIns',2],['lIns',3]])bodyPr.setAttribute(attr,String(Math.round(n.padding[index]*9525)));
+    const bodyPr = body.getElementsByTagName("a:bodyPr")[0];
+    for (const [index, attr] of ["tIns", "rIns", "bIns", "lIns"].entries())
+      bodyPr.setAttribute(attr, String(Math.round(n.padding[index] * 9525)));
+    // A fixed CSS line height adds leading above the baseline in WPS.
+    // Let Office center the font's own line box for single-line labels.
+    const naturalLine = n.valign === "middle" && !n.wrap && n.paragraphs.length === 1;
     for (const child of [...Array.from(body.childNodes)])
       if (child.nodeName === "a:p") body.removeChild(child);
     for (const paragraph of n.paragraphs) {
@@ -93,7 +99,9 @@ function assembleControls(doc, tree, objects, scene, next) {
           },
           [
             xml(doc, "a:lnSpc", {}, [
-              xml(doc, "a:spcPts", { val: Math.round(n.lineHeight * 75) }),
+              naturalLine
+                ? xml(doc, "a:spcPct", { val: 100000 })
+                : xml(doc, "a:spcPts", { val: Math.round(n.lineHeight * 75) }),
             ]),
             xml(doc, "a:spcBef", {}, [xml(doc, "a:spcPts", { val: 0 })]),
             xml(doc, "a:spcAft", {}, [xml(doc, "a:spcPts", { val: 0 })]),

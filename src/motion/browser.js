@@ -114,9 +114,13 @@ function collect() {
         );
   const timeline = compileTimeline(records);
   for (const e of timeline.events) {
-    const r = find(e.controlId).getBoundingClientRect();
+    const target = find(e.controlId);
+    // Wipes follow the local frame. Fly offsets need the full visible extent.
+    const r = EFFECTS[e.effect].family === "wipe"
+      ? window.ChaosPPT.controlFrame(target).rect
+      : target.getBoundingClientRect();
     e.authoredBounds = { x: r.x, y: r.y, width: r.width, height: r.height };
-    e.authoredOpacity = Number(getComputedStyle(find(e.controlId)).opacity);
+    e.authoredOpacity = Number(getComputedStyle(target).opacity);
   }
   return {
     ...timeline,
@@ -130,7 +134,8 @@ function collect() {
               severity: "warning",
               code: "MOTION_GROUP_CHILD_COMPATIBILITY",
               controlId: idOf(target),
-              message: `Animated control ${idOf(target)} is inside native group ${idOf(group)}. WPS may omit grouped-child effects on import. For WPS, use unpainted layout containers for independently animated controls, or animate a top-level group as a whole. Verify playback in the target application.`,
+              elementId: idOf(target),
+              message: `Animated control ${idOf(target)} is inside group ${idOf(group)}. Native animation export ungroups ancestors for WPS unless --keep-motion-groups is set. See conversion.json for affected groups.`,
             },
           ]
         : [];

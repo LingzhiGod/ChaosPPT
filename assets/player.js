@@ -76,8 +76,14 @@ const morphStyleKeys = [
   "paddingLeft",
 ];
 function morphLeaf(layer, jobs, a, b, key, duration) {
-  const ar = a.getBoundingClientRect(),
-    br = b.getBoundingClientRect();
+  const frameOf = (e) => e.ownerDocument.defaultView.ChaosPPT.controlFrame(e);
+  const { rect: ar, angle: start } = frameOf(a),
+    { rect: br, angle: end } = frameOf(b);
+  // Morph describes two orientations. Take the short arc across zero.
+  let delta = (end - start) % 360;
+  if (delta > 180) delta -= 360;
+  if (delta < -180) delta += 360;
+  const finish = start + delta;
   const sameTree = (x, y) =>
     x.nodeName === y.nodeName &&
     x.childNodes.length === y.childNodes.length &&
@@ -100,6 +106,7 @@ function morphLeaf(layer, jobs, a, b, key, duration) {
       top: ar.y + "px",
       width: ar.width + "px",
       height: ar.height + "px",
+      transformOrigin: "center",
       margin: "0",
       visibility: "visible",
     });
@@ -116,12 +123,14 @@ function morphLeaf(layer, jobs, a, b, key, duration) {
       }
       if (isRoot) {
         Object.assign(from, {
+          rotate: start + "deg",
           left: ar.x + "px",
           top: ar.y + "px",
           width: ar.width + "px",
           height: ar.height + "px",
         });
         Object.assign(to, {
+          rotate: finish + "deg",
           left: br.x + "px",
           top: br.y + "px",
           width: br.width + "px",
@@ -153,6 +162,7 @@ function morphLeaf(layer, jobs, a, b, key, duration) {
     const clone = cloneVisual(e);
     Object.assign(clone.style, {
       position: "absolute",
+      rotate: "none",
       left: "0",
       top: "0",
       margin: "0",
@@ -162,15 +172,18 @@ function morphLeaf(layer, jobs, a, b, key, duration) {
     });
     shell.append(clone);
     layer.append(shell);
+    const pose = (box, angle) =>
+      `translate(${box.x + box.width / 2}px,${box.y + box.height / 2}px) ` +
+      `rotate(${angle}deg) scale(${box.width / r.width},${box.height / r.height}) translate(-50%,-50%)`;
     jobs.push(
       shell.animate(
         [
           {
-            transform: `translate(${ar.x}px,${ar.y}px) scale(${ar.width / r.width},${ar.height / r.height})`,
+            transform: pose(ar, start),
             opacity: opacity[0],
           },
           {
-            transform: `translate(${br.x}px,${br.y}px) scale(${br.width / r.width},${br.height / r.height})`,
+            transform: pose(br, finish),
             opacity: opacity[1],
           },
         ],
@@ -241,13 +254,8 @@ async function transition(old, next, kind, duration) {
           }
       }
     }
-    jobs.push(
-      old.animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration,
-        easing: "linear",
-        fill: "both",
-      }),
-    );
+    // The next frame is stacked above the old one. Fading both would expose
+    // the holder background halfway through a transition between dark slides.
     jobs.push(
       next.animate([{ opacity: 0 }, { opacity: 1 }], {
         duration,
