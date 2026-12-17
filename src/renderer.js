@@ -620,7 +620,7 @@ export async function buildProject(
       const bytes = Buffer.from(
         JSON.stringify(
           {
-            version: 1,
+            version: 2,
             mode: motionMode,
             requested: requestedMotion,
             applied: motionReceipts,

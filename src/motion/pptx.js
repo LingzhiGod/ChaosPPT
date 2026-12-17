@@ -45,7 +45,7 @@ function timing(doc, plan, ids) {
       behavior(spid, 1, "style.visibility", delay),
       el(doc, "p:to", {}, [el(doc, "p:strVal", { val: value })]),
     ]);
-  function row(event) {
+  function row(event, index) {
     const def = EFFECTS[event.effect],
       spid = ids.get(event.objectName);
     if (!spid)
@@ -107,26 +107,23 @@ function timing(doc, plan, ids) {
           presetSubtype: event.direction ? DIRECTIONS[event.direction] : 0,
           fill: "hold",
           grpId: 0,
-          nodeType: {
-            "on-click": "clickEffect",
-            "with-previous": "withEffect",
-            "after-previous": "afterEffect",
-          }[event.trigger],
+          nodeType: index ? "withEffect" : event.step ? "clickEffect" : "afterEffect",
         },
-        [cond(event.delayMs), el(doc, "p:childTnLst", {}, children)],
+        [cond(event.startMs), el(doc, "p:childTnLst", {}, children)],
       ),
     ]);
   }
   const steps = [...new Set(plan.events.map((e) => e.step))].map((step) => {
     const events = plan.events.filter((e) => e.step === step);
-    const rows = events.map((e) =>
-      el(doc, "p:par", {}, [
-        el(doc, "p:cTn", { id: id(), fill: "hold" }, [
-          cond(e.startMs - e.delayMs),
-          el(doc, "p:childTnLst", {}, [row(e)]),
-        ]),
+    // Clients may discard wrapper offsets when importing "with previous".
+    // Keep one parallel container per click. Each preset carries its own
+    // absolute offset within the click, including authored after-previous chains.
+    const rows = [el(doc, "p:par", {}, [
+      el(doc, "p:cTn", { id: id(), fill: "hold" }, [
+        cond(0),
+        el(doc, "p:childTnLst", {}, events.map(row)),
       ]),
-    );
+    ])];
     const conditions = [el(doc, "p:cond", { delay: "indefinite" })];
     if (step === 0)
       conditions.push(

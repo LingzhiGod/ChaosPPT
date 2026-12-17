@@ -38,7 +38,32 @@ export function verifyNativeMotion(xml, plan) {
     : [];
   const stepNumbers = [...new Set(plan.events.map((e) => e.step))];
   check(groups.length === stepNumbers.length, "click group count");
+  let cursor = 0;
   for (let j = 0; j < groups.length; j++) {
+    const expected = plan.events.filter(e => e.step === stepNumbers[j]);
+    const inside = Array.from(groups[j].getElementsByTagName("p:cTn"))
+      .filter(n => n.hasAttribute("presetID"));
+    check(inside.length === expected.length, "effects in click group");
+    if (!plan.legacyTiming) {
+      const blocks = children(first(groups[j], "p:childTnLst"), "p:par");
+      check(blocks.length === 1, "one parallel container per click");
+      const list = first(blocks[0], "p:childTnLst");
+      // Reconstruct intended starts from source triggers, independently of
+      // compileTimeline. Compare to delays visible to a flat client importer.
+      let start = 0, previousDuration = 0;
+      for (const [k, e] of expected.entries()) {
+        const row = inside[k];
+        check(row === rows[cursor++] && row.parentNode.parentNode === list,
+          "click membership");
+        check((e.trigger === "on-click") === (!k && e.step > 0), "click boundary");
+        if (e.trigger === "after-previous") start += previousDuration;
+        start += e.delayMs;
+        previousDuration = e.durationMs;
+        check(e.startMs === start, "computed start offset");
+        const type = k ? "withEffect" : e.step ? "clickEffect" : "afterEffect";
+        check(row.getAttribute("nodeType") === type, "click-relative trigger");
+      }
+    }
     const condition = first(groups[j], "p:stCondLst");
     check(
       children(condition, "p:cond").some(
@@ -69,7 +94,7 @@ export function verifyNativeMotion(xml, plan) {
           String(e.direction ? DIRECTIONS[e.direction] : 0),
       "native effect mapping",
     );
-    check(
+    if (plan.legacyTiming) check(
       row.getAttribute("nodeType") ===
         {
           "on-click": "clickEffect",
@@ -80,14 +105,14 @@ export function verifyNativeMotion(xml, plan) {
     );
     check(
       first(first(row, "p:stCondLst"), "p:cond").getAttribute("delay") ===
-        String(e.delayMs),
+        String(plan.legacyTiming ? e.delayMs : e.startMs),
       "effect delay",
     );
     const wrapper = row.parentNode.parentNode.parentNode;
     check(wrapper.nodeName === "p:cTn", "timeline wrapper");
     check(
       first(first(wrapper, "p:stCondLst"), "p:cond").getAttribute("delay") ===
-        String(e.startMs - e.delayMs),
+        String(plan.legacyTiming ? e.startMs - e.delayMs : 0),
       "timeline offset",
     );
     const targets = Array.from(row.getElementsByTagName("p:spTgt"));

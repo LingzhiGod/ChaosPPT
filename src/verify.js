@@ -180,6 +180,7 @@ export async function verifyDirectory(directory) {
         if (motionReceipt)
           verifyNativeMotion(xml, {
             ...motionReceipt.applied[i],
+            legacyTiming: motionReceipt.version === 1,
             size: build.size,
           });
         if (build.pptxMode === "editable") {
