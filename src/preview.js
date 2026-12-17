@@ -34,7 +34,8 @@ export async function previewCache(project, files, temp, scale) {
     }
   } catch { /* A missing or unreadable cache is a cold build. */ }
   function key(slide, browser) {
-    return hash(JSON.stringify([common, browser.version(), project.design?.pages.get(slide.id).html ?? files.get(slide.file),
+    const page = project.design?.pages.get(slide.id);
+    return hash(JSON.stringify([common, browser.version(), page ? [page.html,page.slide] : files.get(slide.file),
       slide.master && files.get(manifest.masters[slide.master])]));
   }
   return {

@@ -439,6 +439,9 @@ export function extractControls() {
         sourceId: id,
         domId: e.dataset.chaospptExportId,
         bounds,
+        ...(e.dataset.designRole ? { role: e.dataset.designRole } : {}),
+        ...(e.dataset.designMaster ? { master: e.dataset.designMaster } : {}),
+        ...(e.dataset.designKind ? { designKind: e.dataset.designKind } : {}),
         ...(rotation ? { rotation } : {}),
       };
       children.push(objectName);

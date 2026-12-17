@@ -39,7 +39,7 @@ const { title, pages } = JSON.parse($('#data').textContent)
 const labels = {
   CAPTION_REPEATS_TITLE: '图注重复标题', SMALL_NOTE: '小字', REPEATED_NOTE: '重复说明',
   SHORT_LAST_LINE: '末行过短', REPEATED_LAYOUT: '连续相似构图',
-  TITLE_VARIANT: '标题样式变化', BACKGROUND_VARIANT: '背景变化'
+  TITLE_VARIANT: '标题样式变化', BACKGROUND_VARIANT: '背景变化', ROLE_VARIANT: '同类文字样式变化'
 }
 let current, items, flagged = false
 $('h1').textContent = title

@@ -53,11 +53,13 @@ function htmlFor(page, index, total) {
       "data-pptx-id": n.id, "data-pptx-shared": n.shared,
       "data-pptx-motion": n.motion ? JSON.stringify(n.motion) : undefined,
       "data-design-role": n.role,
+      "data-design-kind": n.kind,
       "data-design-master": n.master,
     };
     let content = "";
     if (image) {
       attrs.src = n.file;
+      if (n.visible) attrs["data-trim-alpha"] = "true";
       attrs.alt = n.text || n.id;
       style["object-fit"] = n.fit ?? (n.kind === "photo" ? "cover" : "contain");
       if (n.focus) style["object-position"] = n.focus.map(v => v*100+"%").join(" ");
@@ -134,10 +136,15 @@ export function compileDesign(source, filename) {
       if (pictures.has(n.kind)) {
         const asset = n.asset ?? n.id;
         n.file = Object.hasOwn(deck.assets,asset) ? deck.assets[asset] : n.asset ?? n.id+".png";
+        if (slide.ref && n.file === slide.ref) fail(n.path,"Preview reference cannot be a final asset");
+        if (n.fill || n.radius) fail(n.path,"Use a separate shape for image decoration");
+      } else if (n.asset || n.visible || n.fit || n.focus || n.status) {
+        fail(n.path,"Image options require photo, image or artwork");
       }
       if (["text","artwork"].includes(n.kind) && !n.text) fail(n.path, "Missing text for " + n.id);
       if (n.kind === "shape" && !n.fill) fail(n.path,"Shape requires a fill");
-      if (n.kind === "group" && n.rotate) fail(n.path,"Rotate individual controls within the group");
+      if (n.kind === "group" && (n.rotate || n.fill || n.radius))
+        fail(n.path,"Rotate and paint individual controls within the group");
       if (n.kind !== "group" && n.flow) fail(n.path,"Only groups support flow");
       return n;
     });
@@ -169,4 +176,30 @@ export function compileDesign(source, filename) {
   });
   const [width,height] = deck.size;
   return { deck, pages, manifest: { version:1,title:deck.title,size:{width,height},slides } };
+}
+
+// Human-readable specifications and asset relationships are derived, never
+// written into the source project or exposed as slide content.
+export function describeDesign(design) {
+  const { deck, pages } = design;
+  const lines = ["# " + deck.title, "", deck.size.join(" × ") + " · " + deck.background, "", "## Styles"];
+  for (const [name,style] of Object.entries(deck.styles))
+    lines.push("- " + name + " · " + Object.entries(style).map(([k,v]) => k+"="+v).join(" "));
+  const assets = [];
+  for (const [id, page] of pages) {
+    lines.push("", "## " + id + " · " + (page.slide.title || page.slide.purpose || ""),
+      "", [page.slide.message, page.slide.variant, page.background, page.slide.transition?.effect]
+        .filter(Boolean).join(" · "));
+    if (page.slide.ref) assets.push({ slide:id, kind:"reference", file:page.slide.ref, previewOnly:true });
+    for (const n of page.nodes) {
+      if (n.file) assets.push({
+        slide:id, id:n.id, kind:n.kind, file:n.file, source:n.source, status:n.status ?? "reuse",
+        text:n.text, unit:n.unit, fit:n.fit ?? (n.kind==="photo"?"cover":"contain"),
+        focus:n.focus, box:n.box, trim:n.visible,
+      });
+      if (n.motion || n.shared)
+        lines.push("- " + n.id + " · " + (n.shared || n.motion.map(a=>a.effect).join(", ")));
+    }
+  }
+  return { specification: lines.join("\n") + "\n", assets };
 }

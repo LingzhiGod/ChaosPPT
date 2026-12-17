@@ -15,17 +15,17 @@ function normalize(text) {
     .replace(/[\s\p{P}\p{S}]/gu, "");
 }
 
-export function pageReview(scene, slide, index) {
+export function pageReview(scene, slide, index, design) {
   if (!scene) return null;
   const { width, height } = scene.size;
   const texts = scene.nodes.filter(n => n.type === "richtext");
-  const title = texts.find(n => /^(title|page-title|h1)$/i.test(n.controlId)) ||
+  const title = texts.find(n => /^(title|page-title|h1)$/i.test(n.role || n.controlId)) ||
     texts.find(n => slide.title && normalize(n.text) === normalize(slide.title));
   const notes = texts.filter(n => n !== title &&
-    (/caption|footer|footnote|source|credit|注释|图注|来源/i.test(n.controlId) ||
+    (/caption|footer|footnote|source|credit|注释|图注|来源/i.test(n.role || n.controlId) ||
       (n.bounds.y >= height * .78 && n.style.fontSize < height * .026 &&
        !/^\d+$/.test(n.text.trim()))));
-  const body = scene.nodes.filter(n => n !== title && !notes.includes(n) &&
+  const body = scene.nodes.filter(n => !n.master && n !== title && !notes.includes(n) &&
     n.bounds.width * n.bounds.height < width * height * .94 &&
     (!n.style || n.style.fontSize >= height * .022));
   const top = body.reduce((y, n) => Math.min(y, n.bounds.y), height);
@@ -34,6 +34,11 @@ export function pageReview(scene, slide, index) {
       .map(v => Math.round(v * 10))].join(",")).sort().join("|");
   return {
     id: slide.id, index, purpose: slide.purpose,
+    variant: design?.variant, compare: design?.compare,
+    roles: texts.filter(n=>n.role && n!==title).map(n=>({
+      element:n.controlId, role:n.role,
+      style:[n.style.fontFace,n.style.fontSize,n.style.bold,n.style.color.color].join("/"),
+    })),
     layout: body.length >= 3 ? grid : null,
     background: scene.background?.color,
     heading: title && title.bounds.y < height * .25 ?
@@ -66,17 +71,27 @@ function reviewDeck(slides) {
     while (j < rows.length && rows[i].layout && rows[i].layout === rows[j].layout &&
            rows[j].index === rows[j - 1].index + 1) j++;
     const run = rows.slice(i, j);
-    if (run.length >= 3 && !(run[0].purpose && run.every(r => r.purpose === run[0].purpose)))
+    if (run.length >= 3 && !(run[0].compare && run.every(r => r.compare === run[0].compare))
+        && !(run[0].purpose && run.every(r => r.purpose === run[0].purpose)))
       add("REPEATED_LAYOUT", run);
     i = j;
   }
-  for (const key of ["heading", "background"]) {
-    const candidates = rows.filter(r => r[key]);
+  for (const variant of groups(rows, r=>r.variant)) {
+    for (const key of ["heading", "background"]) {
+    const candidates = variant.filter(r => r[key]);
     const [common, ...rest] = groups(candidates, r => r[key]).sort((a, b) => b.length - a.length);
     if (candidates.length < 4 || common.length <= candidates.length / 2) continue;
     for (const g of rest)
       add(key === "heading" ? "TITLE_VARIANT" : "BACKGROUND_VARIANT", g,
         { common: common[0][key], observed: g[0][key] });
+    }
+    const roles = variant.flatMap(r => r.roles.map(n => ({...n,id:r.id})));
+    for (const items of groups(roles, r=>r.role)) {
+      const [base,...rest] = groups(items,r=>r.style).sort((a,b)=>b.length-a.length);
+      if (ids(items).length < 3 || base.length <= items.length/2) continue;
+      for (const g of rest)
+        add("ROLE_VARIANT",g,{role:g[0].role,common:base[0].style,observed:g[0].style});
+    }
   }
   return advice;
 }

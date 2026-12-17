@@ -19,6 +19,7 @@ import { startServer, projectFingerprint } from "./server.js";
 import { prepareMedia, captureMedia, captureBackground } from "./media.js";
 import { inspectDOM, matchingStyles } from "./diagnostics.js";
 import { pageReview, compactReport } from "./review.js";
+import { describeDesign } from "./design/compile.js";
 import { previewCache, contactSheets, staticPage, writePreviewIndex } from "./preview.js";
 import { extractControls } from "./editable/controls.js";
 import { captureEditableScene } from "./editable/capture.js";
@@ -180,7 +181,8 @@ export async function visitSlides(
             report = await page.evaluate(inspectDOM, summary);
             if (validateControls || summary) {
               controls = await page.evaluate(extractControls);
-              if (summary) report.review = pageReview(controls?.scene, slide, d.slides.indexOf(slide));
+              if (summary) report.review = pageReview(controls?.scene, slide, d.slides.indexOf(slide),
+                project.design?.pages.get(slide.id).slide);
             }
             if (validateControls) {
               for (const i of controls?.errors || [])
@@ -335,6 +337,11 @@ export async function buildProject(
     const fingerprint = await projectFingerprint(root, files);
     temp = await mkdtemp(path.join(root, ".chaosppt-build-"));
     await mkdir(path.join(temp, "slides"));
+    if (project.design && !formats.length) {
+      const { specification, assets } = describeDesign(project.design);
+      await writeFile(path.join(temp,"design-spec.md"),specification);
+      await writeFile(path.join(temp,"assets.json"),JSON.stringify(assets,null,2));
+    }
     const pdf = await PDFDocument.create();
     pdf.setTitle(project.manifest.title);
     pdf.setCreator("ChaosPPT");
