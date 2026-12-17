@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {visualAdvice} from "../src/visual-review.js";
 import { compactReport, pageReview } from "../src/review.js";
 import { compileDesign } from "../src/design/compile.js";
 
@@ -39,4 +40,13 @@ const waveReport=compactReport({slides:waves,ok:true});
 assert.equal(waveReport.motion.distribution.reveal,500);
 assert.equal(waveReport.motion.sequences,5);
 assert(!waveReport.review.some(r=>r.code.endsWith("_MOTION")));
+const beats=slides.map((s,i)=>({...s,motion:{...s.motion,steps:1,
+  events:[{effect:i?"fade-in":"reveal-in",trigger:"on-click",step:1,startMs:0,durationMs:350}]}}));
+const repeated=compactReport({slides:beats,ok:true});
+assert.equal(repeated.motion.clicks,5);
+assert.equal(repeated.review.find(h=>h.code==="SINGLE_BEAT_MOTION").slides.length,5);
+const layouts=slides.map(({slideId:id})=>({id,visual:{reading:[1,0],textAndRules:true}}));
+assert.deepEqual(visualAdvice(layouts,false).map(h=>h.code),["SIMILAR_READING_LAYOUT","TEXT_AND_RULES"]);
+assert.deepEqual(visualAdvice(layouts,true),[]);
+assert.deepEqual(visualAdvice(layouts.map(r=>({...r,purpose:"comparison"})),false),[]);
 console.log("PASS · review coverage, style names, motion repetition and intentional static output");

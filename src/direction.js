@@ -1,6 +1,7 @@
 import path from "node:path";
 import {readFile,writeFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
+import {imageSize} from "image-size";
 import {safeFile} from "./project.js";
 
 const escape=s=>String(s??"").replaceAll("&","&amp;").replaceAll("<","&lt;")
@@ -14,7 +15,7 @@ export function presenterCues(manifest,plans,design) {
     const slide=manifest.slides.find(s=>s.id===p.slideId);
     const page=design?.pages.get(p.slideId);
     lines.push("## "+p.slideId+"  "+(slide?.title??""),
-      "",p.steps+" 次页内点击"+(p.transition?.effect!=="none"?" · "+p.transition.effect:""),"");
+      "",p.steps+" 次页内点击"+(p.transition&&p.transition.effect!=="none"?" · "+p.transition.effect:""),"");
     if(slide?.notes) lines.push(slide.notes.split(/\r?\n/)[0],"");
     for(let i=0;i<=p.steps;i++){
       const batch=p.events.filter(e=>e.step===i);
@@ -55,6 +56,11 @@ export async function brief(root) {
       }
       try{
         const bytes=await readFile(await safeFile(root,file));
+        let type;
+        try {type=imageSize(bytes).type;} catch { /* Keep an invalid draft out of the viewer. */ }
+        if(!["png","jpg","webp"].includes(type)){
+          pending.push(key+" 图片格式无效");continue;
+        }
         const digest=hash(bytes);
         if(concepts.some(c=>c.digest===digest)) pending.push("两个方案文件内容相同");
         concepts.push({key,file,bytes,digest});

@@ -24,7 +24,7 @@ section{overflow:auto;display:flex;background:#080a0c}
 footer{padding:15px 4vw} #detail{flex:1;min-width:160px}
 a{color:#d3fc85}
 </style>
-<header><strong>ChaosPPT</strong><h1></h1><small id="stats"></small><button id="filter" aria-pressed="false">只看待审页</button></header>
+<header><strong>ChaosPPT</strong><h1></h1><small id="stats"></small><a hidden id="boards" href="art-review.html">视觉复看</a><button id="filter" aria-pressed="false">只看待审页</button></header>
 <main></main>
 <dialog aria-label="页面细节">
   <section><img id="large" alt="页面预览"></section>
@@ -35,9 +35,12 @@ a{color:#d3fc85}
 <script id="data" type="application/json">__REVIEW_DATA__</script>
 <script>
 const $ = selector => document.querySelector(selector)
-const { title, pages, playback } = JSON.parse($('#data').textContent)
+const { title, pages, playback, boards } = JSON.parse($('#data').textContent)
 if (playback) $('#filter').textContent = '只看待审帧'
+if (boards) $('#boards').hidden = false
 const labels = {
+  SIMILAR_READING_LAYOUT: '阅读路径重复', TEXT_AND_RULES: '以文字和细线为主',
+  SINGLE_BEAT_MOTION: '同一拍揭示', SUBTITLE_AREA: '进入字幕预留区',
   CAPTION_REPEATS_TITLE: '图注重复标题', SMALL_NOTE: '小字', REPEATED_NOTE: '重复说明',
   SHORT_LAST_LINE: '末行过短', REPEATED_LAYOUT: '连续相似构图',
   TITLE_VARIANT: '标题样式变化', BACKGROUND_VARIANT: '背景变化', ROLE_VARIANT: '同类文字样式变化',

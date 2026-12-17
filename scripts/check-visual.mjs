@@ -101,7 +101,10 @@ try {
   const review=await json(".chaosppt-preview/summary.json");
   assert.equal(review.direction.coverage.referencePages,1);
   assert(review.direction.pending.includes("两个方案文件内容相同"));
-  assert.match(await readFile(file(".chaosppt-preview/art-review.html"),"utf8"),/隐藏文字/);
+  const html=await readFile(file(".chaosppt-preview/art-review.html"),"utf8");
+  assert.match(html,/隐藏文字/);
+  for(const [,src] of html.matchAll(/<img [^>]*src="([^"]+)"/g))
+    assert((await readFile(file(".chaosppt-preview/"+src))).length>0,src);
   assert.match(await readFile(file(".chaosppt-preview/cues.md"),"utf8"),/点击 1/);
   await writeFile(file("design-spec.md"),brief+"\n- 选择依据 = revised");
   await assert.rejects(verifyProject(root,{preview:true}),/visual brief/);
