@@ -1,5 +1,6 @@
 import path from "node:path";
-import { readFile, realpath, stat, mkdir, readdir, cp } from "node:fs/promises";
+import { readFile, writeFile, realpath, stat, mkdir, readdir, cp } from "node:fs/promises";
+import { compileDesign } from "./design/compile.js";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { normalizeTransition } from "./motion/contract.js";
@@ -120,6 +121,14 @@ export async function safeFile(root, relativePath) {
 }
 export async function loadProject(root) {
   root = await realpath(root);
+  const names = await readdir(root);
+  const designs = ["design.json","design.dsl"].filter(f => names.includes(f));
+  if (designs.length && !names.includes("deck.json")) {
+    if (designs.length > 1) throw Error("Choose one design source: design.json or design.dsl");
+    const file = designs[0];
+    const design = compileDesign(await readFile(await safeFile(root, file), "utf8"), file);
+    return { root, manifest: validateManifest(design.manifest), design };
+  }
   const manifest = validateManifest(
     JSON.parse(await readFile(await safeFile(root, "deck.json"), "utf8")),
   );
@@ -132,11 +141,19 @@ export async function loadProject(root) {
     await safeFile(root, f);
   return { root, manifest };
 }
-export async function initProject(destination) {
+export async function initProject(destination, source = "html") {
+  if (!["html", "dsl", "json"].includes(source)) throw Error("--source expects html, dsl or json");
   const root = path.resolve(destination);
   await mkdir(root, { recursive: true });
   if ((await readdir(root)).length)
     throw new Error("Init destination must be empty");
+  if (source !== "html") {
+    const file = "design." + source;
+    const dsl = 'deck "Presentation" 1600 900 #ffffff\nstyle title size=72 weight=700 align=center valign=center\npage cover\ntext title 0 0 1320 150 "Presentation" role=title anchor=center\n';
+    const content = source === "dsl" ? dsl : JSON.stringify(compileDesign(dsl,"design.dsl").deck,null,2);
+    await writeFile(path.join(root,file),content,{flag:"wx"});
+    return { root, manifest:file };
+  }
   await cp(path.join(engineRoot, "templates/controls"), root, {
     recursive: true,
   });

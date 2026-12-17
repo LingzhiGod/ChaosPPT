@@ -61,7 +61,8 @@ export async function projectFingerprint(root, files) {
 }
 async function slideHTML(project, slide) {
   const { manifest: d, root } = project;
-  let source = await readFile(await safeFile(root, slide.file), "utf8");
+  const source = project.design?.pages.get(slide.id).html ??
+    await readFile(await safeFile(root, slide.file), "utf8");
   const document = parse(source);
   const html = document.childNodes.find((n) => n.tagName === "html");
   const headNode = html.childNodes.find((n) => n.tagName === "head");

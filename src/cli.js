@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
-import { initProject } from "./project.js";
+import { initProject, loadProject } from "./project.js";
 import { startServer } from "./server.js";
 import { inspectProject, buildProject } from "./renderer.js";
 import { verifyProject } from "./verify.js";
@@ -8,7 +8,8 @@ const help = `ChaosPPT 0.5.0 — HTML presentation engine
 
 Usage: chaosppt <command> <project-dir> [options]
 
-  init       Create a Chinese 2-page explicit-controls starter in an empty directory
+  init       Create an HTML starter or a minimal JSON/DSL project
+  scene      Print normalized design JSON for a DSL or JSON project
   dev        Local preview with keyboard navigation and live reload
   inspect    Diagnose all slides without writing artifacts
   render     Render PNGs and report to <project>/.chaosppt-preview
@@ -17,6 +18,7 @@ Usage: chaosppt <command> <project-dir> [options]
 
 Options:
   --json                Structured output (all commands)
+  --source html|dsl|json  Source type for init (default html)
   --summary             Compact diagnostics and design review (inspect/render/export)
   --incremental         Reuse unchanged static pages on full render, implies --summary
   --preview             Verify the last render instead of the exported dist
@@ -40,6 +42,7 @@ try {
     strict: true,
     options: {
       json: { type: "boolean" },
+      source: { type: "string" },
       summary: { type: "boolean" },
       incremental: { type: "boolean" },
       preview: { type: "boolean" },
@@ -62,7 +65,8 @@ try {
     if (!root || p.length !== 2)
       throw new Error("Expected command and project directory; use --help");
     const allowed = {
-      init: [],
+      init: ["source"],
+      scene: [],
       dev: ["port"],
       inspect: ["slides", "scale", "summary"],
       render: ["slides", "scale", "summary", "incremental"],
@@ -84,7 +88,12 @@ try {
     if (ids && (ids.some((s) => !s) || new Set(ids).size !== ids.length))
       throw new Error("--slides requires unique, nonempty IDs");
     let result;
-    if (command === "init") result = { ok: true, ...(await initProject(root)) };
+    if (command === "init") result = { ok: true, ...(await initProject(root, v.source)) };
+    if (command === "scene") {
+      const { design } = await loadProject(root);
+      if (!design) throw Error("scene requires design.json or design.dsl");
+      result = { ok:true, design:design.deck };
+    }
     if (command === "dev") {
       const port = v.port === undefined ? 0 : Number(v.port);
       if (!Number.isInteger(port) || port < 0 || port > 65535)

@@ -1,0 +1,172 @@
+import { readDesign } from "./schema.js";
+
+const escape = value => String(value).replaceAll("&","&amp;").replaceAll("<","&lt;")
+  .replaceAll(">","&gt;").replaceAll('"',"&quot;");
+const pictures = new Set(["image", "artwork", "photo"]);
+
+function layout(nodes, size, fail) {
+  const children = new Map(), byId = new Map();
+  for (const n of nodes) {
+    if (byId.has(n.id)) fail(n.path, "Duplicate layer " + n.id);
+    if (n.parent && byId.get(n.parent)?.kind !== "group")
+      fail(n.path, "Expected an earlier parent group " + n.parent);
+    if (!children.has(n.parent)) children.set(n.parent, []);
+    children.get(n.parent).push(n);
+    byId.set(n.id, n);
+  }
+  function place(parent, [x,y,w,h]) {
+    const items = children.get(parent?.id) || [];
+    if (parent && !items.length) fail(parent.path, "Empty group " + parent.id);
+    const flow = parent?.flow, gap = parent?.gap ?? 0;
+    for (const [i,n] of items.entries()) {
+      if (flow) {
+        const row = flow === "row";
+        const step = ((row ? w : h) + gap) / items.length;
+        if (step <= gap) fail(parent.path, "Gap exceeds available space");
+        n.box = row ? [x + step*i,y,step-gap,h] : [x,y + step*i,w,step-gap];
+      }
+      if (!n.box) fail(n.path, "Missing box for " + n.id);
+      const [dx,dy,width,height] = n.box;
+      if (n.anchor) {
+        const left = n.anchor === "left" ? x : n.anchor === "right" ? x+w-width : x+(w-width)/2;
+        const top = n.anchor === "top" ? y : n.anchor === "bottom" ? y+h-height : y+(h-height)/2;
+        n.box = [left+dx,top+dy,width,height];
+      }
+      if (n.kind === "group") place(n,n.box);
+    }
+  }
+  place(null, [0,0,...size]);
+  return { children, byId };
+}
+
+function htmlFor(page, index, total) {
+  function draw(n, px = 0, py = 0) {
+    const [x,y,w,h] = n.box;
+    const style = {
+      position: "absolute", left: x-px+"px", top: y-py+"px",
+      width: w+"px", height: h+"px", "max-width": "none",
+    };
+    if (n.rotate) style.rotate = n.rotate+"deg";
+    const image = pictures.has(n.kind);
+    const attrs = {
+      "data-pptx": image ? "image" : n.kind,
+      "data-pptx-id": n.id, "data-pptx-shared": n.shared,
+      "data-pptx-motion": n.motion ? JSON.stringify(n.motion) : undefined,
+      "data-design-role": n.role,
+      "data-design-master": n.master,
+    };
+    let content = "";
+    if (image) {
+      attrs.src = n.file;
+      attrs.alt = n.text || n.id;
+      style["object-fit"] = n.fit ?? (n.kind === "photo" ? "cover" : "contain");
+      if (n.focus) style["object-position"] = n.focus.map(v => v*100+"%").join(" ");
+    } else if (n.kind === "group") {
+      content = page.children.get(n.id).map(c => draw(c,x,y)).join("");
+    } else {
+      if (n.fill) style.background = n.fill;
+      if (n.radius) style["border-radius"] = n.radius+"px";
+      if (n.kind === "text") {
+        const label = n.text.replaceAll("{{page}}",String(index+1)).replaceAll("{{total}}",String(total));
+        content = escape(label).replace(/\r?\n/g, "<br>");
+        if (n.font) style["font-family"] = '"'+n.font+'"';
+        style.color = n.color || "#172522";
+        style["font-size"] = (n.size ?? 32)+"px";
+        style["font-weight"] = n.weight ?? 400;
+        style["line-height"] = n.line ?? 1.3;
+        style["text-align"] = n.align ?? "left";
+        if (n.valign === "center") {
+          style["align-content"] = "center";
+          if (!label.includes("\n")) style["white-space"] = "nowrap";
+        }
+      }
+    }
+    attrs.style = Object.entries(style).map(([k,v])=>k+":"+v).join(";");
+    const props = Object.entries(attrs).filter(([,v])=>v!==undefined)
+      .map(([k,v])=>k+'="'+escape(v)+'"').join(" ");
+    return image ? "<img "+props+">" : "<div "+props+">"+content+"</div>";
+  }
+  return '<!doctype html><section class="slide" data-pptx-layout="controls" style="padding:0;background:' +
+    page.background + '">' + (page.children.get(undefined) || []).map(n => draw(n)).join("") + "</section>";
+}
+
+export function compileDesign(source, filename) {
+  const { deck, fail } = readDesign(source, filename);
+  const pages = new Map();
+  for (const [index, slide] of deck.slides.entries()) {
+    const key = "slides." + index;
+    const previous = pages.get(slide.from);
+    const master = slide.master ?? previous?.master;
+    const definitions = new Map(previous?.definitions);
+    const removed = new Set();
+    for (const [id, changes] of Object.entries(slide.changes ?? {})) {
+      const path = key + ".changes." + id;
+      if (!definitions.has(id)) fail(path,"Unknown layer " + id);
+      if (!changes) removed.add(id);
+      else definitions.set(id, { ...definitions.get(id), ...changes, path });
+    }
+    for (const [id,n] of definitions) {
+      if (removed.has(id) || removed.has(n.parent)) {
+        removed.add(id);
+        definitions.delete(id);
+      }
+    }
+    function add(list, prefix, target) {
+      for (const [j,item] of list.entries()) {
+        const path = prefix + "." + j;
+        let id = item.id;
+        if (!id || id === "_") {
+          if (item.kind === "group") fail(path,"Groups need a stable ID");
+          const base = (item.role || item.kind).slice(0,54);
+          let k = 1;
+          do { id = base + "-" + k++; } while (target.has(id));
+        }
+        if (target.has(id)) fail(path,"Duplicate layer " + id);
+        target.set(id, { ...item, id, path });
+      }
+    }
+    add(slide.layers, key+".layers", definitions);
+    const fixed = new Map();
+    if (master) add(deck.masters[master], "masters."+master, fixed);
+    const nodes = [...fixed.values(), ...definitions.values()].map(item => {
+      const n = { ...(Object.hasOwn(deck.styles,item.role) ? deck.styles[item.role] : {}), ...item };
+      if (fixed.has(n.id)) n.master = master;
+      if (pictures.has(n.kind)) {
+        const asset = n.asset ?? n.id;
+        n.file = Object.hasOwn(deck.assets,asset) ? deck.assets[asset] : n.asset ?? n.id+".png";
+      }
+      if (["text","artwork"].includes(n.kind) && !n.text) fail(n.path, "Missing text for " + n.id);
+      if (n.kind === "shape" && !n.fill) fail(n.path,"Shape requires a fill");
+      if (n.kind === "group" && n.rotate) fail(n.path,"Rotate individual controls within the group");
+      if (n.kind !== "group" && n.flow) fail(n.path,"Only groups support flow");
+      return n;
+    });
+    if (!nodes.length) fail(key,"Page requires visible layers");
+    const tree = layout(nodes,deck.size,fail);
+    for (const [j,{target,...motion}] of slide.animations.entries()) {
+      const n = tree.byId.get(target);
+      if (!n) fail(key+".animations."+j, "Unknown animation target " + target);
+      (n.motion ??= []).push(motion);
+    }
+    const page = { ...tree, nodes, definitions, master, slide,
+      background: slide.background ?? previous?.background ?? deck.background };
+    if (slide.transition?.effect === "morph") {
+      const prior = pages.get(deck.slides[index-1]?.id);
+      if (!prior) fail(key, "First page cannot Morph");
+      for (const n of nodes) {
+        const before = prior.byId.get(n.id);
+        if (!before || n.kind !== before.kind || n.master || n.parent || n.kind === "group" ||
+            n.motion || before.motion || n.shared || before.shared && before.shared !== n.id) continue;
+        before.shared = n.shared = n.id;
+      }
+    }
+    pages.set(slide.id, page);
+  }
+  const slides = deck.slides.map(({id,title,purpose,message,notes,sources,transition},i) => {
+    const page = pages.get(id);
+    page.html = htmlFor(page,i,deck.slides.length);
+    return { id, file:filename, title, purpose, message, notes, sources, transition };
+  });
+  const [width,height] = deck.size;
+  return { deck, pages, manifest: { version:1,title:deck.title,size:{width,height},slides } };
+}

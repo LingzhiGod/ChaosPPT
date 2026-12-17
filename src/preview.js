@@ -15,6 +15,7 @@ export async function previewCache(project, files, temp, scale) {
     "assets/runtime.css", "src/browser-runtime.js", "src/renderer.js", "src/server.js",
     "src/preview.js", "src/review.js", "src/diagnostics.js", "src/editable/controls.js",
     "src/motion/contract.js", "src/motion/browser.js", "src/project.js",
+    "src/design/compile.js", "src/design/schema.js", "src/design/dsl.js",
   ].map(async f => hash(await readFile(path.join(engineRoot, f)))));
   const common = hash(JSON.stringify([shared, manifest, engine, scale]));
   const prior = new Map();
@@ -33,7 +34,7 @@ export async function previewCache(project, files, temp, scale) {
     }
   } catch { /* A missing or unreadable cache is a cold build. */ }
   function key(slide, browser) {
-    return hash(JSON.stringify([common, browser.version(), files.get(slide.file),
+    return hash(JSON.stringify([common, browser.version(), project.design?.pages.get(slide.id).html ?? files.get(slide.file),
       slide.master && files.get(manifest.masters[slide.master])]));
   }
   return {
