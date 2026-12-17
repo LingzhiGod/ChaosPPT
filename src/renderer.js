@@ -1,3 +1,4 @@
+import {brief,directionBoard} from "./direction.js";
 import path from "node:path";
 import {
   readFile,
@@ -344,6 +345,7 @@ export async function buildProject(
   try {
     await lock.writeFile(String(process.pid));
     const files = incremental ? new Map() : undefined;
+    const plan = boards ? await brief(root) : null;
     const fingerprint = await projectFingerprint(root, files, {project, boards});
     temp = await mkdtemp(path.join(root, ".chaosppt-build-"));
     await mkdir(path.join(temp, "slides"));
@@ -656,6 +658,7 @@ export async function buildProject(
       version: 1,
       engine: engineVersion,
       sourceFingerprint: fingerprint,
+      ...(plan ? {directionFingerprint:plan.digest} : {}),
       ...(project.design ? { inputScope: boards ? "design-boards" : "design" } : {}),
       ...(cache ? { previewCache: cache.common, reportHash: sha(reportBytes) } : {}),
       createdAt: new Date().toISOString(),
@@ -698,6 +701,7 @@ export async function buildProject(
     const payload = summary ? compactReport({
       ...response, motionMode: (formats.includes("pptx") || formats.includes("html")) ? motionMode : undefined,
     }, conversion.slides) : response;
+    if (boards) await directionBoard(temp,project,images,report,payload,plan);
     if (summary && !formats.length) {
       await writePreviewIndex(temp, project.manifest, images, payload);
       payload.viewer = "index.html";

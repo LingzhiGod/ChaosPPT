@@ -1,3 +1,4 @@
+import {brief} from "./direction.js";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -336,6 +337,7 @@ export async function verifyProject(root, { preview = false } = {}) {
     })),
     "source changed since build",
   );
+  if(build.directionFingerprint) check((await brief(p.root)).digest===build.directionFingerprint,"visual brief or concepts changed");
   const ids = new Set(build.slides.map((s) => s.id));
   check(
     p.manifest.slides

@@ -37,6 +37,7 @@ export function pageReview(scene, slide, index, design) {
       .map(v => Math.round(v * 10))].join(",")).sort().join("|");
   return {
     visual:composition(scene,design),
+    textBoxes:texts.map(n=>({id:n.controlId,bottom:Math.ceil(n.bounds.y+n.bounds.height)})),
     id: slide.id, index, purpose: slide.purpose,
     variant: design?.variant, compare: design?.compare,
     pictures: scene.nodes.filter(n=>n.picture).flatMap(n=>{

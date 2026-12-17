@@ -21,4 +21,6 @@ animate title fade-in trigger=on-click
 - `REFERENCE_STRUCTURE_LOSS` 先查遮挡、层序和对象位置。`REFERENCE_ASSET_LOSS` 查身份、引用及出现时刻。`STYLE_DRIFT` 查色彩及跨页角色。重绘素材可以保留原有 ID，按目标调整约束。
 - `REPEATED_COMPOSITION`、`REPEATED_COMPONENT_PATTERN`、`LOW_LAYOUT_VARIETY` 提醒对比阅读路径。连续 Morph 和刻意安排的比较要保持连贯。`WEAK_VISUAL_FOCUS`、`VISUAL_IMBALANCE`、`LOW_VISUAL_HIERARCHY`、`TEXT_HEAVY`、`DECORATION_OVERUSE` 提醒检查表达。装饰占比只统计显式标注的 `role=decoration|ornament`。
 
+先看 `art-review.html`。它把候选稿、每页完整与隐字画面、已绑定的分时对照和提示放在一起。简报中的代表页 ID 应包含最难讲的关系。翻新时每个代表页都要绑定参考图或预期对象，按需说明偏离理由。只有 expect 时为几何检查。没有图片对照将出现 NO_REFERENCE_IMAGE，不能据此声称已对照原稿。SUBTITLE_AREA 提示越过自定字幕边界的文本框，需确认实际字形。
+
 信号只给建议。Agent 必须看图，判断主体、隐喻、事实、品牌、阅读距离、空间关系及变化是否有效。优先修局部，在相同输入下复看，再用 playback 检查运动中途。无需为消除提示强加插画或装饰。

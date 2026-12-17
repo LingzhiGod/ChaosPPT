@@ -1,27 +1,29 @@
 ---
 name: chaosppt
-description: Design, reconstruct or refresh visual presentations with host-generated artwork, editable DSL/JSON or HTML layers and native animation. Preview in a browser and compile PPTX, PDF or offline HTML.
+description: Design, reconstruct or refresh visual presentations using host-generated concepts, original assets, editable DSL/JSON or HTML layers and native animation. Preview in a browser and compile PPTX, PDF or offline HTML.
 ---
 
 # ChaosPPT
 
-Use `node <skill-dir>/scripts/run.mjs` for `node RUNNER`. PROJECT is the source directory. Keep inputs outside generated folders.
+Replace `node RUNNER` with `node <skill-dir>/scripts/run.mjs`. Keep source outside generated folders.
 
-## Direct
+## Direct before coding
 
-- Read [visual direction](references/visual-direction.md) before designing. For existing work use [redesign](references/redesign.md). Define the audience, visual subject and motion beats before drawing. Honor static and fixed-page requests.
-- For high-design work, establish a visual target first. Use [image generation](references/image-generation.md) when useful, then [reconstruct layers](references/visual-reconstruction.md). Record shared decisions in the project's [visual system](references/visual-system.md). Avoid turning reference pages into slide backgrounds.
-- Start with `node RUNNER init PROJECT --source dsl --visual`. Read [scene syntax](references/scene.md), [visual effects and assets](references/paint.md) or [components and layout](references/components.md) as needed. For rich runs, custom fonts or video read [HTML controls](references/controls.md) and [engine details](references/engine.md). Apply [constraints](references/constraints.md), [chart guidance](references/design-principles.md) for data and [motion](references/motion.md) for live decks.
+Read [visual direction](references/visual-direction.md). Start `node RUNNER init PROJECT --source dsl --visual`. Record the subject, its relationships, and what changes before drawing. Use [redesign](references/redesign.md) for existing decks. Honor static, fixed-page, privacy and style constraints.
 
-## Design and review
+For creative, complex or high-design work, including substantial redesigns, **complete the [representative design review](references/design-workflow.md) before scaling up**. Read [image generation](references/image-generation.md) and [layer reconstruction](references/visual-reconstruction.md). Default to exploring with available host image tools. Compare two materially different treatments of the same hard passage. Protect original assets and never invent documentary evidence. Record the choice in [the brief](references/visual-system.md). For a small edit or prescribed design, preserve the supplied direction.
 
-Run `node RUNNER render PROJECT --incremental --json`. Inspect the overview and individual slides. Use `render PROJECT --boards --json` for [visual review](references/visual-review.md). Check a representative sequence early and the entire deck before delivery. For live work run `node RUNNER playback PROJECT --json` and inspect flagged frames. Static PNGs show complete layouts.
+## Test the design
 
-## Compile and verify
+Use [scene syntax](references/scene.md), [effects](references/paint.md), [components and layout](references/components.md), [charts](references/design-principles.md) and [motion](references/motion.md) as needed. For rich text, fonts or video see [HTML controls](references/controls.md) and [engine](references/engine.md).
+
+Run `node RUNNER render PROJECT --boards --json`. Inspect art-review.html, the full visuals, hidden text and comparisons. Follow [visual review](references/visual-review.md) and [constraints](references/constraints.md). Rework failed relationships before extending the deck. Reuse successful components, vary the composition. Iterate with `render PROJECT --incremental --json`. Repeat boards on the full deck. For live work run `playback PROJECT --json` and inspect actual steps.
+
+## Deliver
 
 ```sh
 node RUNNER export PROJECT --format pptx --pptx-mode editable --summary --json
 node RUNNER verify PROJECT --json
 ```
 
-Select requested formats together. DSL/JSON supports interactive offline HTML. Custom HTML sources require static mode for HTML export. Check delivered PDF pages, fonts, effect conversions and lifted groups. Use compatible image slides only for explicit requests. Deliver source and outputs. Disclose fallback objects and unembedded fonts. Browser and structural checks do not prove Office playback. Leave desktop apps closed by default.
+Select requested formats together. Live offline HTML requires DSL/JSON. Use image slides only on request. Deliver sources, outputs and relevant cues. Disclose fallback objects, approximate effects and unembedded fonts. Leave desktop apps closed by default. Browser and structural checks cannot prove Office playback.
