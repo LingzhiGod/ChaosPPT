@@ -26,8 +26,8 @@ function fields(args) {
     const key = token.slice(0, at), v = token.slice(at + 1);
     if (!/^[a-zA-Z]\w*$/.test(key) || Object.hasOwn(out, key))
       throw Error("Invalid or duplicate key " + key);
-    if (["box", "focus", "move"].includes(key)) out[key] = v.split(",").map(n => number.test(n) ? Number(n) : NaN);
-    else if (["scale", "gap", "rotate", "size", "weight", "line", "radius", "durationMs", "delayMs", "order"].includes(key))
+    if (["box", "focus", "move", "skip"].includes(key)) out[key] = v.split(",").map(n => number.test(n) ? Number(n) : NaN);
+    else if (["rows", "cols", "staggerMs", "scale", "gap", "rotate", "size", "weight", "line", "radius", "durationMs", "delayMs", "order"].includes(key))
       out[key] = Number(v);
     else if (key === "visible") out[key] = v === "true" ? true : v === "false" ? false : v;
     else out[key] = v;
@@ -61,7 +61,7 @@ export function parseDSL(source) {
         if (Object.hasOwn(deck[key], id)) throw Error("Duplicate " + op + " " + id);
         deck[key][id] = op === "asset" ? take() : fields(args.splice(0));
         mark(key + "." + id);
-      } else if (op === "page" || op === "master") {
+      } else if (op === "page" || op === "master" || op === "component") {
         if (stack.length) throw Error("Close the previous group with end");
         if (op === "page" && !started && !current && number.test(args[0])) {
           deck.size = [Number(take()), Number(take())];
@@ -69,7 +69,13 @@ export function parseDSL(source) {
           args.unshift("cover");
         }
         const id = take();
-        if (op === "master") {
+        if (op === "component") {
+          deck.components ??= Object.create(null);
+          if (Object.hasOwn(deck.components,id)) throw Error("Duplicate component " + id);
+          current = { size:[Number(take()),Number(take())], layers:[] };
+          deck.components[id] = current;
+          currentPath = "components." + id;
+        } else if (op === "master") {
           if (Object.hasOwn(deck.masters, id)) throw Error("Duplicate master " + id);
           current = { layers: [] };
           deck.masters[id] = current.layers;
@@ -109,6 +115,7 @@ export function parseDSL(source) {
       } else {
         const id = take();
         const layer = { kind: op, id };
+        if (op === "use") layer.component = take();
         if (args.length >= 4 && args.slice(0,4).every(n => number.test(n)))
           layer.box = Array.from({ length: 4 }, () => Number(take()));
         if (["text", "artwork"].includes(op)) layer.text = take();
@@ -118,7 +125,8 @@ export function parseDSL(source) {
         Object.assign(layer, opts);
         if (stack.length) layer.parent = stack.at(-1);
         if (op === "group") stack.push(id);
-        mark(currentPath + (current.id ? ".layers." : ".") + current.layers.length);
+        if (op==="use" && opts.component) throw Error("Use the positional component name");
+        mark(currentPath + (current.id || current.size ? ".layers." : ".") + current.layers.length);
         current.layers.push(layer);
       }
       if (args.length) throw Error("Unexpected argument " + args[0]);

@@ -1,4 +1,5 @@
 import { readDesign } from "./schema.js";
+import { assignActions, expandLayer } from "./repeat.js";
 
 const escape = value => String(value).replaceAll("&","&amp;").replaceAll("<","&lt;")
   .replaceAll(">","&gt;").replaceAll('"',"&quot;");
@@ -19,6 +20,13 @@ function layout(nodes, size, fail) {
     if (parent && !items.length) fail(parent.path, "Empty group " + parent.id);
     const flow = parent?.flow, gap = parent?.gap ?? 0;
     for (const [i,n] of items.entries()) {
+      if (parent?.localSize) {
+        const sx=w/parent.localSize[0], sy=h/parent.localSize[1];
+        const [left,top,width,height]=n.box;
+        n.box=[left*sx+(n.anchor ? 0 : x),top*sy+(n.anchor ? 0 : y),width*sx,height*sy];
+        if (n.radius) n.radius*=Math.min(sx,sy);
+        if (n.kind==="text") n.size=(n.size ?? 32)*Math.min(sx,sy);
+      }
       if (flow) {
         const row = flow === "row";
         const step = ((row ? w : h) + gap) / items.length;
@@ -159,8 +167,7 @@ export function compileDesign(source, filename) {
       }
     }
     function add(list, prefix, target) {
-      for (const [j,item] of list.entries()) {
-        const path = prefix + "." + j;
+      function emit(item,path) {
         let id = item.id;
         if (!id || id === "_") {
           if (item.kind === "group") fail(path,"Groups need a stable ID");
@@ -168,9 +175,13 @@ export function compileDesign(source, filename) {
           let k = 1;
           do { id = base + "-" + k++; } while (target.has(id));
         }
+        if (id.length>64 || item.shared?.length>64) fail(path,"Expanded ID or shared key exceeds 64 characters");
         if (target.has(id)) fail(path,"Duplicate layer " + id);
+        if (target.size>=10000) fail(path,"Too many expanded layers on a page");
         target.set(id, { ...item, id, path });
       }
+      for (const [j,item] of list.entries())
+        expandLayer(item,deck,prefix+"."+j,fail,emit);
     }
     add(slide.layers, key+".layers", definitions);
     const fixed = new Map();
@@ -199,11 +210,7 @@ export function compileDesign(source, filename) {
     if (!nodes.length) fail(key,"Page requires visible layers");
     const tree = layout(nodes,deck.size,fail);
     updatePositions(slide, previous, tree, definitions, fail);
-    for (const [j,{target,...motion}] of slide.animations.entries()) {
-      const n = tree.byId.get(target);
-      if (!n) fail(key+".animations."+j, "Unknown animation target " + target);
-      (n.motion ??= []).push(motion);
-    }
+    assignActions(slide,tree,key,fail);
     const page = { ...tree, nodes, definitions, master, slide,
       background: slide.background ?? previous?.background ?? deck.background };
     if (slide.transition?.effect === "morph") {

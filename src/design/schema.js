@@ -27,9 +27,29 @@ const layer = z.strictObject({
   visible: z.boolean().optional(),
   source: z.string().optional(), status: z.enum(["reuse","generate","upgrade"]).optional(),
 });
-const layers = z.array(layer);
+const component = z.strictObject({
+  size: z.tuple([px,px]),
+  layers: z.array(layer.extend({
+    kind:z.enum(["shape","text","image","photo","artwork"]),
+    id, box:layer.shape.box.unwrap(),
+  }).omit({ parent:true, flow:true, gap:true, shared:true })).min(1),
+});
+const instance = z.strictObject({
+  kind:z.literal("use"), id, component:id, box:layer.shape.box.unwrap(),
+  anchor:layer.shape.anchor, shared:layer.shape.shared, parent:layer.shape.parent,
+});
+const grid = instance.omit({parent:true}).extend({
+  kind:z.literal("grid"), component:id.optional(), rows:z.number().int().positive(),
+  cols:z.number().int().positive(), gap:layer.shape.gap,
+  skip:z.array(z.number().int().positive()).optional(),
+  fill:style.shape.fill, radius:style.shape.radius,
+});
+const layers = z.array(z.discriminatedUnion("kind",[layer, instance, grid]));
 const animation = z.strictObject({
-  target: id, effect: z.string(), direction: z.string().optional(),
+  target: z.union([id,z.string().regex(/^[A-Za-z0-9_-]+-\*$/),
+    z.string().regex(/^[A-Za-z0-9_-]+(?:,[A-Za-z0-9_-]+)+$/)]),
+  staggerMs:z.number().int().min(0).max(10000).optional(),
+  effect: z.string(), direction: z.string().optional(),
   trigger: z.string().optional(), duration: z.number().optional(), delay: z.number().optional(),
   durationMs: z.number().optional(), delayMs: z.number().optional(), order: z.number().optional(),
 });
@@ -49,6 +69,7 @@ const schema = z.strictObject({
   size: z.tuple([z.number().int().min(320).max(7680), z.number().int().min(240).max(4320)]).default([1600,900]),
   background: color.default("#ffffff"), styles: z.record(id, style).default({}),
   assets: z.record(id, file).default({}), masters: z.record(id, layers).default({}),
+  components: z.record(id,component).optional(),
   slides: z.array(page).min(1).max(500),
 });
 
@@ -61,7 +82,7 @@ function action(a, index) {
     durationMs: a.durationMs ?? a.duration, delayMs: a.delayMs ?? a.delay, order: a.order ?? index,
   });
   if (!motion.direction) delete motion.direction;
-  return { target: a.target, ...motion };
+  return { target: a.target, ...motion, ...(a.staggerMs == null ? {} : {staggerMs:a.staggerMs}) };
 }
 
 export function readDesign(source, filename) {
@@ -89,7 +110,8 @@ export function readDesign(source, filename) {
     fail(issue.path.join("."), issue.message);
   }
   const deck = parsed.data;
-  for (const list of [...Object.values(deck.masters), ...deck.slides.map(s => s.layers)]) {
+  for (const list of [...Object.values(deck.masters), ...Object.values(deck.components ?? {}).map(c=>c.layers),
+    ...deck.slides.map(s => s.layers)]) {
     for (const n of list) {
       if (n.kind === "artwork") n.unit ??= "phrase";
       if (["artwork","image","photo"].includes(n.kind) && n.id && n.id !== "_")
