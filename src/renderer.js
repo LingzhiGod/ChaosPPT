@@ -20,7 +20,7 @@ import { prepareMedia, captureMedia, captureBackground } from "./media.js";
 import { inspectDOM, matchingStyles } from "./diagnostics.js";
 import { pageReview, compactReport } from "./review.js";
 import { describeDesign } from "./design/compile.js";
-import { previewCache, contactSheets, staticPage, writePreviewIndex } from "./preview.js";
+import { previewCache, contactSheets, captureBoard, staticPage, writePreviewIndex } from "./preview.js";
 import { extractControls } from "./editable/controls.js";
 import { captureEditableScene } from "./editable/capture.js";
 import { finalizeEditablePackage } from "./editable/package.js";
@@ -305,13 +305,16 @@ export async function buildProject(
     motionMode = "native",
     keepMotionGroups = false,
     incremental = false,
-    summary = incremental,
+    boards = false,
+    summary = incremental || boards,
     ids,
     scale,
   } = {},
 ) {
   if (incremental && (formats.length || ids || !summary))
     throw new Error("--incremental requires a full render without --slides");
+  if (boards && (incremental || formats.length))
+    throw new Error("--boards requires a fresh render without --incremental");
   if (formats.some((f) => !["pdf", "pptx"].includes(f)))
     throw new Error("Supported export formats: pdf,pptx");
   if (!["vector", "raster"].includes(pdfMode))
@@ -350,6 +353,7 @@ export async function buildProject(
       ? await previewCache(project, files, temp, scale ?? project.manifest.render.scale)
       : null;
     let overview;
+    const panels = { layout:[], compare:[] };
     const imageName = id => `slides/${String(images.length + 1).padStart(3, "0")}-${id}.png`;
     const scenes = new Map();
     const requestedMotion = [],
@@ -366,6 +370,8 @@ export async function buildProject(
       },
       onComplete: summary && !formats.length ? async browser => {
         overview = await contactSheets(browser, temp, images, project.manifest);
+        if (boards) for (const [prefix, pages] of Object.entries(panels))
+          overview.push(...await contactSheets(browser,temp,pages,project.manifest,prefix));
       } : undefined,
       ids,
       scale,
@@ -413,6 +419,10 @@ export async function buildProject(
           timeout: d.render.timeoutMs,
         });
         await writeFile(path.join(temp, name), png);
+        if (boards) await captureBoard(page,temp,project,{ id:slide.id, file:name },{
+          type:"png", clip:{x:0,y:0,width:d.size.width,height:d.size.height},
+          timeout:d.render.timeoutMs,
+        },panels);
         const capturedMedia = await captureMedia(page, media, temp, slide.id);
         let background;
         if (media.length) {

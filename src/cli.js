@@ -21,6 +21,7 @@ Options:
   --source html|dsl|json  Source type for init (default html)
   --summary             Compact diagnostics and design review (inspect/render/export)
   --incremental         Reuse unchanged static pages on full render, implies --summary
+  --boards              Render design comparisons and text-free overviews (implies summary)
   --preview             Verify the last render instead of the exported dist
   --slides id1,id2       Select pages for inspect/render in manifest order
   --scale 1..4           PNG pixel ratio for inspect/render/export
@@ -45,6 +46,7 @@ try {
       source: { type: "string" },
       summary: { type: "boolean" },
       incremental: { type: "boolean" },
+      boards: { type: "boolean" },
       preview: { type: "boolean" },
       slides: { type: "string" },
       scale: { type: "string" },
@@ -69,7 +71,7 @@ try {
       scene: [],
       dev: ["port"],
       inspect: ["slides", "scale", "summary"],
-      render: ["slides", "scale", "summary", "incremental"],
+      render: ["slides", "scale", "summary", "incremental", "boards"],
       export: ["format", "pdf-mode", "pptx-mode", "motion-mode", "keep-motion-groups", "scale", "summary"],
       verify: ["preview"],
     };
@@ -108,7 +110,8 @@ try {
     if (command === "inspect")
       result = await inspectProject(root, { ids, scale, summary: v.summary });
     if (command === "render") result = await buildProject(root, {
-      ids, scale, summary: v.summary || v.incremental, incremental: v.incremental,
+      ids, scale, summary: v.summary || v.incremental || v.boards,
+      incremental: v.incremental, boards: v.boards,
     });
     if (command === "export")
       result = await buildProject(root, {

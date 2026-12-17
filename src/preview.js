@@ -82,14 +82,14 @@ export async function writePreviewIndex(temp, manifest, images, summary) {
 
 // Draw from the actual preview PNGs in a blank context. No second slide visit,
 // external image tooling or author scripts. Bound sheet size for large decks.
-export async function contactSheets(browser, temp, images, manifest) {
-  if (images.length < 2) return [];
+export async function contactSheets(browser, temp, images, manifest, prefix = "overview") {
+  if (!images.length || (images.length < 2 && prefix === "overview")) return [];
   const page = await browser.newPage();
   const sheets = [];
   const { width, height } = manifest.size;
   const w = Math.min(360, Math.round(300 * width / height));
   const h = Math.round(w * height / width);
-  const cols = Math.min(4, Math.ceil(Math.sqrt(images.length)));
+  const cols = prefix === "compare" ? 2 : Math.min(4, Math.ceil(Math.sqrt(images.length)));
   try {
     for (let i = 0; i < images.length; i += 24) {
       const batch = images.slice(i, i + 24);
@@ -105,20 +105,23 @@ export async function contactSheets(browser, temp, images, manifest) {
       for (const [j, image] of batch.entries()) {
         const data = (await readFile(path.join(temp, image.file))).toString("base64");
         const number = manifest.slides.findIndex(s => s.id === image.id) + 1;
-        await page.evaluate(async ({ data, label, x, y, w, h }) => {
+        await page.evaluate(async ({ data, label, x, y, w, h, mime }) => {
           const img = new Image();
-          img.src = "data:image/png;base64," + data;
+          img.src = "data:image/" + mime + ";base64," + data;
           await img.decode();
           const ctx = document.querySelector("canvas").getContext("2d");
           ctx.imageSmoothingQuality = "high";
-          ctx.drawImage(img, x, y, w, h);
+          const ratio = Math.min(w/img.width,h/img.height);
+          const iw = img.width*ratio, ih = img.height*ratio;
+          ctx.drawImage(img, x+(w-iw)/2, y+(h-ih)/2, iw, ih);
           ctx.fillStyle = "#e0e4ef";
           ctx.font = "14px system-ui";
           ctx.fillText(label, x, y + h + 21, w);
-        }, { data, label: number + "   " + image.id, w, h,
+        }, { data, label: [number,image.id,image.label].filter(Boolean).join("   "), w, h,
+          mime:image.mime || "png",
           x: 16 + (j % cols) * (w + 16), y: 16 + Math.floor(j / cols) * (h + 44) });
       }
-      const file = "overview-" + (sheets.length + 1) + ".png";
+      const file = prefix + "-" + (sheets.length + 1) + ".png";
       const encoded = await page.evaluate(() => document.querySelector("canvas").toDataURL().split(",")[1]);
       await writeFile(path.join(temp, file), Buffer.from(encoded, "base64"));
       sheets.push(file);
@@ -127,4 +130,24 @@ export async function contactSheets(browser, temp, images, manifest) {
   } finally {
     await page.close();
   }
+}
+
+export async function captureBoard(page, temp, project, image, options, boards) {
+  const file = "no-text-" + image.id + ".png";
+  const mask = await page.addStyleTag({ content:
+    '[data-pptx="text"],[data-pptx="text"] *,[data-design-kind="artwork"]{visibility:hidden!important}' });
+  try {
+    await writeFile(path.join(temp,file), await page.screenshot(options));
+    boards.layout.push({ id:image.id, file });
+  } finally {
+    await mask.evaluate(node => node.remove());
+  }
+  const ref = project.design?.pages.get(image.id).slide.ref;
+  if (!ref) return;
+  const mime = path.extname(ref).slice(1).toLowerCase().replace(/^jpg$/,"jpeg");
+  if (!["png","jpeg","webp"].includes(mime))
+    throw Error("Use a local PNG, JPEG or WebP design reference");
+  const copy = "ref-" + image.id + "." + mime;
+  await writeFile(path.join(temp,copy), await readFile(await safeFile(project.root,ref)));
+  boards.compare.push({ id:image.id, file:copy, mime, label:"参考图" }, { ...image, label:"实渲" });
 }
