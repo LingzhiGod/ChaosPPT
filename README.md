@@ -4,9 +4,20 @@
 
 ChaosPPT 包含一个给 Agent 用的设计 Skill 和一套可独立运行的本地引擎。Agent 决定讲什么、画面如何构成、观众该跟随哪个变化。引擎负责计算布局、生成预览、检查问题，并把文字、形状、图片、编组和动画写入 PPTX。
 
-**v0.6.1** · Node.js 20+ · Playwright · 预览与编译无需启动 PowerPoint 或 WPS
+**v0.7.0 · preview** · Node.js 20+ · Playwright · 预览与编译无需启动 PowerPoint 或 WPS
 
 [安装 Skill](#安装-skill) · [快速开始](#快速开始) · [两页动效示例](#两页动效示例) · [预览与改稿](#预览与改稿) · [导出模式](#导出模式) · [更新日志](CHANGELOG.md)
+
+## 0.7 预览版
+
+先建立视觉目标，再编写页面。Agent 可以使用宿主生图能力探索整套方向、代表页或独立素材，也可直接使用原稿与品牌资源。引擎本地运行，无需模型密钥。普通文字和数据优先做成可编辑控件，艺术字、插画与复杂材质单独分层。
+
+1. 用 `init ../my-deck --source dsl --visual` 建立项目。在根目录的 `design-spec.md` 记录视觉系统、差异化方案和关键动作。参见[艺术指导](skills/chaosppt/references/visual-direction.md)与[生图协作](skills/chaosppt/references/image-generation.md)。
+2. 翻新时用 `node src/cli.js study original.pptx --out ../study --json` 提取原稿对象与图片。输出目录需要尚未创建。参考[原稿分析](skills/chaosppt/references/redesign.md)和[分层重建](skills/chaosppt/references/visual-reconstruction.md)选择保留项。
+3. 用[参数组件与空间布局](skills/chaosppt/references/components.md)复用内容和动画。用[图形与素材属性](skills/chaosppt/references/paint.md)表达渐变、贝塞尔轮廓、光影、纹理、图集和九宫格拉伸。
+4. 用 `render ../my-deck --boards --json` 对比参考、实渲、隐藏文字的构图和点击状态。[视觉审阅](skills/chaosppt/references/visual-review.md)提供可量化提示，审美和内容取舍由设计者判断。
+
+**迁移提示**　DSL 和 JSON 导出 PPTX 默认使用 editable。若旧流程依赖整页图片，请显式传 `--pptx-mode compatible`。自定义 HTML 项目沿用原默认值。原生光影可能与浏览器有差异。`visualEffects.approximations` 列出近似转换，`localImages` 列出单独栅格化的效果层。
 
 ## 选择设计入口
 
@@ -25,7 +36,7 @@ ChaosPPT 包含一个给 Agent 用的设计 Skill 和一套可独立运行的本
 在已安装 Node.js 和 npm 的环境中获取仓库。只想使用命令行也从这里获取代码。
 
 ```sh
-git clone https://github.com/LingzhiGod/ChaosPPT.git
+git clone --branch preview https://github.com/LingzhiGod/ChaosPPT.git
 cd ChaosPPT
 ```
 
@@ -234,8 +245,8 @@ DSL 和 JSON 项目的编译校验与播放刷新跟踪设计源和已引用的�
 
 | 输出 | 选择 | 得到什么 |
 | --- | --- | --- |
-| 可编辑 PPTX | `--pptx-mode editable` | 支持的原生文本框、形状、图片、嵌套编组和声明式动画 |
-| 兼容 PPTX | `--pptx-mode compatible`，CLI 默认值 | 每页使用浏览器截图，另保留显式媒体。含控件动画或共享 Morph 时需明确选择静态化 |
+| 可编辑 PPTX | `--pptx-mode editable`，DSL 和 JSON 默认 | 支持的原生文本框、形状、图片、嵌套编组和声明式动画 |
+| 兼容 PPTX | `--pptx-mode compatible`，自定义 HTML 默认 | 每页使用浏览器截图，另保留显式媒体。含控件动画或共享 Morph 时需明确选择静态化 |
 | 离线放映 | `--format html` | DSL 和 JSON 项目输出含图片和动画的单文件 `deck.html`。自定义 HTML 源项目可用 `--motion-mode static` 导出截图式放映稿 |
 | PDF | `--format pdf` | 默认尽量保留文字和矢量。需要截图式 PDF 时加 `--pdf-mode raster` |
 
