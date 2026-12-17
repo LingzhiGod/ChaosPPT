@@ -38,6 +38,9 @@ try {
   const options = { formats:["pptx"], pptxMode:"editable", summary:true, scale:1 };
   const build = await buildProject(project,options);
   assert.equal(build.ok,true);
+  assert.equal(build.editability.text,3);
+  assert.equal(build.editability.pictures,4);
+  assert.equal(build.pictures.originals,2);
   const bytes = await read("deck.pptx");
   const zip = unzipSync(bytes);
   const xml = strFromU8(zip["ppt/slides/slide1.xml"]);
@@ -69,6 +72,8 @@ try {
   assert.equal(slides[1].audit.timeline.length,0);
   assert.equal(slides[1].audit.transition.effect,"none");
   assert.equal(slides[1].counts.group,1);
+  const flat = await buildProject(project,{...options,pptxMode:"compatible",motionMode:"static"});
+  assert.equal(flat.editability,"slide-images");
   console.log("PASS · design sources, alignment, original images, rotation, Morph, timing, groups, static export and preview isolation");
 } finally {
   await rm(project,{recursive:true,force:true});

@@ -19,7 +19,9 @@
 | --- | --- |
 | CAPTION_REPEATS_TITLE、REPEATED_NOTE | 检查能否删去复述或合并说明，保留必要来源与口径 |
 | SMALL_NOTE、SHORT_LAST_LINE | 重要口径靠近证据并放大。孤字优先改写或调整框宽，保留有意断行 |
-| TITLE_VARIANT、BACKGROUND_VARIANT | 对照设计规格，修复无意漂移，保留有意强调与章节变体 |
+| TITLE_VARIANT、BACKGROUND_VARIANT、ROLE_VARIANT | 对照设计规格，修复无意漂移，保留有意强调与章节变体 |
+| IMAGE_UPSCALED | 按实际适配或裁切后相对画布像素的放大倍数，优先补充主体高清图。预览截图倍率不参与计算 |
+| CLEAR_MARGIN、CHECK_TRANSPARENCY | PNG 采样提示大块透明留白或疑似全透明。确认真实边界，需按可见内容对齐时用 `visible=true`，刻意留白可保留 |
 | REPEATED_LAYOUT | 不同任务若连续使用同一主体结构，按内容重选构图。相同任务的对照页应保持位置和尺度 |
 | motion.review 中的 NO_MOTION、FADE_ONLY | 对放映稿回看大纲，选能讲清关系的动作。尊重静读、固定页数与无动画要求 |
 

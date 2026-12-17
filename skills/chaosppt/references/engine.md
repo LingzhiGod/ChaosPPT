@@ -185,3 +185,9 @@ Text controls emit one rich-text frame, preserving semantic inline runs and expl
 ## Motion (v0.5)
 
 See [motion.md](motion.md) before adding effects. `data-pptx-motion` adds a validated page-local effect sequence to a control; `data-pptx-shared` plus `slides[].transition` declares shared-object page transitions. `--motion-mode native|static` controls whether PPTX preserves declared effects (default native). Source layout stays canonical for PDF/PNG. New reports include `motion.json`; native export refuses unsupported mode combinations rather than silently dropping animations.
+
+## Editable compilation review
+
+Check `editability` for counts by object type and `pictures` for originals versus locally rendered pictures. Unstyled local PNG/JPEG controls can retain their original bytes when the source fits exactly or uses explicit fill. Original files may contain metadata. Supply sanitized files when needed. Cropping, letterboxing, transparent trimming and formats needing browser processing use the measured picture area. Retain the source for later edits.
+
+In `dist/conversion.json`, each slide lists picture decisions, fonts, raster exceptions and groups removed for independent animation. For DSL and JSON, `audit` compares the authored layer tree and animation plan against measured controls before the file verifier checks the serialized PPTX. It records object counts, angles, shared names and timing. Failed checks stop publication. Intentional static export has no playback actions.

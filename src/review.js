@@ -138,7 +138,16 @@ export function compactReport(report, conversion = []) {
         effects.every(e => e.startsWith("fade")) && transitions.every(t => t === "fade"))
       summary.motion.review = effects.length || transitions.length ? "FADE_ONLY" : "NO_MOTION";
   }
+  if (report.artifacts?.some(file => file.endsWith(".pptx"))) {
+    summary.pptxMode = report.pptxMode;
+    if (report.pptxMode === "compatible") summary.editability = "slide-images";
+  }
   if (conversion.length) {
+    const sum = key=>conversion.reduce((total,s)=>total+(s.counts[key] || 0),0);
+    summary.editability = {
+      text:sum("text")+sum("richtext"), shapes:sum("shape"), groups:sum("group"),
+      pictures:sum("image"), fallbacks:sum("fallback"), media:sum("media"),
+    };
     const pictures = conversion.flatMap(s => s.pictures || []);
     const originals = pictures.filter(p => p.reason === "original-picture").length;
     summary.pictures = { originals, rendered:pictures.length-originals };
