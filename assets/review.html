@@ -35,17 +35,22 @@ a{color:#d3fc85}
 <script id="data" type="application/json">__REVIEW_DATA__</script>
 <script>
 const $ = selector => document.querySelector(selector)
-const { title, pages } = JSON.parse($('#data').textContent)
+const { title, pages, playback } = JSON.parse($('#data').textContent)
+if (playback) $('#filter').textContent = '只看待审帧'
 const labels = {
   CAPTION_REPEATS_TITLE: '图注重复标题', SMALL_NOTE: '小字', REPEATED_NOTE: '重复说明',
   SHORT_LAST_LINE: '末行过短', REPEATED_LAYOUT: '连续相似构图',
-  TITLE_VARIANT: '标题样式变化', BACKGROUND_VARIANT: '背景变化', ROLE_VARIANT: '同类文字样式变化'
+  TITLE_VARIANT: '标题样式变化', BACKGROUND_VARIANT: '背景变化', ROLE_VARIANT: '同类文字样式变化',
+  LIMITED_STYLE_COVERAGE: '样式对比样本不足', DOMINANT_MOTION: '动效类型集中',
+  REPEATED_MOTION: '连续相同动效', MORPH_TEXT_OVERLAP: '转场文字重叠',
+  MORPH_PATH_OVER_TEXT: '移动对象经过文字'
 }
 let current, items, flagged = false
 $('h1').textContent = title
 function draw() {
   items = pages.filter(p => !flagged || p.hints.length)
-  $('#stats').textContent = items.length + ' / ' + pages.length + ' 页 · 浏览器静态预览'
+  $('#stats').textContent = items.length + ' / ' + pages.length +
+    (playback ? ' 帧 · 浏览器放映检查' : ' 页 · 浏览器静态预览')
   $('main').replaceChildren()
   items.forEach((p,i) => {
     const figure = document.createElement('figure')

@@ -268,7 +268,7 @@ export async function inspectProject(root, options = {}) {
     return compactReport({ ...result, partial: report.slides.length < project.manifest.slides.length });
   return result;
 }
-async function publish(root, temp, target) {
+export async function publish(root, temp, target) {
   const out = path.join(root, target),
     backup = path.join(root, `.chaosppt-previous-${randomUUID()}`);
   let exists = false;

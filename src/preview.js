@@ -73,14 +73,14 @@ export function staticPage() {
 export async function writePreviewIndex(temp, manifest, images, summary) {
   const template = await readFile(path.join(engineRoot, "assets/review.html"), "utf8");
   const entries = [...summary.issues, ...summary.review];
-  const pages = images.map(({ id, file }) => {
+  const pages = images.map(({ id, file, label:frame, hints:frameHints }) => {
     const i = manifest.slides.findIndex(s => s.id === id);
     const title = manifest.slides[i].title;
-    const label = [i + 1, title, id].filter(Boolean).join(" · ");
-    const hints = new Set(entries.filter(e => e.slides.includes(id)).map(e => e.code));
+    const label = [i + 1, title, id, frame].filter(Boolean).join(" · ");
+    const hints = new Set(frameHints ?? entries.filter(e => e.slides.includes(id)).map(e => e.code));
     return { file, label, hints: [...hints] };
   });
-  const data = JSON.stringify({ title: manifest.title, pages }).replaceAll("<", "\\u003c");
+  const data = JSON.stringify({ title: manifest.title, pages, playback: !!summary.frames }).replaceAll("<", "\\u003c");
   await writeFile(path.join(temp, "index.html"), template.replace("__REVIEW_DATA__", () => data));
 }
 

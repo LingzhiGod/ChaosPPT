@@ -4,6 +4,7 @@ import { engineVersion, initProject, loadProject } from "./project.js";
 import { startServer } from "./server.js";
 import { inspectProject, buildProject } from "./renderer.js";
 import { verifyProject } from "./verify.js";
+import { checkPlayback } from "./playback.js";
 const help = `ChaosPPT ${engineVersion} — DSL, JSON and HTML presentation engine
 
 Usage: chaosppt <command> <project-dir> [options]
@@ -11,6 +12,7 @@ Usage: chaosppt <command> <project-dir> [options]
   init       Create an HTML starter or a minimal JSON/DSL project
   scene      Print normalized design JSON for a DSL or JSON project
   dev        Local preview with keyboard navigation and live reload
+  playback   Play the deck headlessly and capture transition frames and click steps
   inspect    Diagnose all slides without writing artifacts
   render     Render PNGs and report to <project>/.chaosppt-preview
   export     Export PNGs plus PDF and/or compatible/editable PPTX to dist
@@ -74,6 +76,7 @@ try {
       init: ["source"],
       scene: [],
       dev: ["port"],
+      playback: [],
       inspect: ["slides", "scale", "summary"],
       render: ["slides", "scale", "summary", "incremental", "boards"],
       export: ["format", "pdf-mode", "pptx-mode", "motion-mode", "keep-motion-groups", "scale", "summary"],
@@ -94,6 +97,7 @@ try {
     if (ids && (ids.some((s) => !s) || new Set(ids).size !== ids.length))
       throw new Error("--slides requires unique, nonempty IDs");
     let result;
+    if (command === "playback") result = await checkPlayback(root);
     if (command === "init") result = { ok: true, ...(await initProject(root, v.source)) };
     if (command === "scene") {
       const { design } = await loadProject(root);

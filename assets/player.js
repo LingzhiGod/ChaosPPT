@@ -263,6 +263,16 @@ async function transition(old, next, kind, duration) {
         fill: "both",
       }),
     );
+    // Only the headless playback command installs this hook. Seek the same
+    // WAAPI animations the live player uses, even for very short transitions.
+    if (window.__chaospptSample) {
+      for (const job of jobs) job.pause();
+      for (const percent of [25, 50, 75]) {
+        for (const job of jobs) job.currentTime = duration * percent / 100;
+        await window.__chaospptSample(percent);
+      }
+      for (const job of jobs) job.finish();
+    }
     await Promise.all(jobs.map((a) => a.finished));
     next.style.opacity = "1";
   } finally {
