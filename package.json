@@ -1,12 +1,13 @@
 {
   "name": "chaosppt",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Design presentations with DSL, JSON or HTML and export editable PPTX or PDF",
   "type": "module",
   "bin": {
     "chaosppt": "src/cli.js"
   },
   "scripts": {
+    "test": "node scripts/check-all.mjs",
     "install-skill": "node scripts/install-skill.mjs"
   },
   "engines": {
