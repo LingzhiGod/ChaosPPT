@@ -11,12 +11,15 @@ import {
 } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { chromium } from "playwright";
+import { browserOptions } from "./browser.js";
 import { PDFDocument } from "pdf-lib";
 import pptxgen from "pptxgenjs";
 import { loadProject } from "./project.js";
 import { startServer, projectFingerprint } from "./server.js";
 import { prepareMedia, captureMedia, captureBackground } from "./media.js";
-import { inspectDOM } from "./diagnostics.js";
+import { inspectDOM, matchingStyles } from "./diagnostics.js";
+import { pageReview, compactReport } from "./review.js";
+import { previewCache, contactSheets, staticPage, writePreviewIndex } from "./preview.js";
 import { extractControls } from "./editable/controls.js";
 import { captureEditableScene } from "./editable/capture.js";
 import { finalizeEditablePackage } from "./editable/package.js";
@@ -45,7 +48,8 @@ function summarize(slides) {
 }
 export async function visitSlides(
   root,
-  { ids, scale, onPage, validateControls = false } = {},
+  { ids, scale, onPage, validateControls = false, summary = false,
+    cache, onReuse, onComplete } = {},
 ) {
   const project = await loadProject(root),
     d = project.manifest;
@@ -56,8 +60,15 @@ export async function visitSlides(
   let browser;
   const reports = [];
   try {
-    browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch(browserOptions(chromium));
     for (const slide of selected) {
+      if (cache) {
+        const hit = await onReuse(slide, browser);
+        if (hit) {
+          reports.push(hit);
+          continue;
+        }
+      }
       const context = await browser.newContext({
         viewport: d.size,
         deviceScaleFactor: scale ?? d.render.scale,
@@ -93,7 +104,19 @@ export async function visitSlides(
         await context.routeWebSocket(/.*/, (ws) => ws.close());
       const page = await context.newPage();
       const inflight = new Set();
-      page.on("request", (r) => inflight.add(r));
+      let cacheable = !!cache && !d.render.allowRemote;
+      page.on("request", (r) => {
+        inflight.add(r);
+        if (!cacheable) return;
+        const url = new URL(r.url());
+        if (url.pathname.startsWith("/files/")) {
+          try {
+            if (cache.pages.has(decodeURIComponent(url.pathname.slice(7)))) cacheable = false;
+          } catch { cacheable = false; }
+        } else if (url.pathname !== "/slide/" + slide.id &&
+                   !url.pathname.startsWith("/__engine/") && url.protocol !== "data:")
+          cacheable = false;
+      });
       page.on("requestfinished", (r) => inflight.delete(r));
       page.on("requestfailed", (r) => inflight.delete(r));
       page.setDefaultTimeout(d.render.timeoutMs);
@@ -118,6 +141,7 @@ export async function visitSlides(
       let ready = false;
       let media = [];
       let motion;
+      let controls;
       try {
         await withDeadline(
           (async () => {
@@ -153,9 +177,12 @@ export async function visitSlides(
                   requestAnimationFrame(() => requestAnimationFrame(resolve)),
                 ),
             );
-            report = await page.evaluate(inspectDOM);
+            report = await page.evaluate(inspectDOM, summary);
+            if (validateControls || summary) {
+              controls = await page.evaluate(extractControls);
+              if (summary) report.review = pageReview(controls?.scene, slide, d.slides.indexOf(slide));
+            }
             if (validateControls) {
-              const controls = await page.evaluate(extractControls);
               for (const i of controls?.errors || [])
                 issues.push({ ...i, slideId: slide.id });
             }
@@ -175,7 +202,7 @@ export async function visitSlides(
         );
         if (onPage)
           await withDeadline(
-            onPage({ page, slide, manifest: d, report, issues, media, motion }),
+            onPage({ page, slide, manifest: d, report, issues, media, motion, controls }),
             d.render.timeoutMs * 2,
             "CAPTURE_TIMEOUT",
           );
@@ -187,6 +214,17 @@ export async function visitSlides(
           e.message,
         );
       } finally {
+        if (summary) {
+          const all = [...report.issues, ...issues];
+          const targets = [...new Set(all.map(i => i.elementId).filter(Boolean))];
+          if (targets.length && ready) {
+            const styles = new Map(await page.evaluate(matchingStyles, targets).catch(() => []));
+            for (const i of all) if (styles.has(i.elementId)) i.styles = styles.get(i.elementId);
+          }
+          if (cacheable && ready && !media.length && report.review &&
+              await page.evaluate(staticPage).catch(() => false))
+            report.cacheKey = cache.key(slide, browser);
+        }
         reports.push({
           ...report,
           ready,
@@ -196,7 +234,7 @@ export async function visitSlides(
         await context.close();
       }
     }
-    if (!ids && reports.every((r) => r.motion)) {
+    if (selected.length === d.slides.length && reports.every((r) => r.motion)) {
       try {
         validateMotionDeck(reports.map((r) => r.motion));
       } catch (e) {
@@ -209,6 +247,7 @@ export async function visitSlides(
         });
       }
     }
+    if (onComplete) await onComplete(browser);
     return { project, ...summarize(reports) };
   } finally {
     if (browser) await browser.close();
@@ -220,17 +259,20 @@ export async function inspectProject(root, options = {}) {
     ...options,
     validateControls: true,
   });
-  return { project: project.root, ...report };
+  const result = { project: project.root, ...report };
+  if (options.summary)
+    return compactReport({ ...result, partial: report.slides.length < project.manifest.slides.length });
+  return result;
 }
-async function publish(root, temp) {
-  const out = path.join(root, "dist"),
+async function publish(root, temp, target) {
+  const out = path.join(root, target),
     backup = path.join(root, `.chaosppt-previous-${randomUUID()}`);
   let exists = false;
   try {
     const s = await lstat(out);
     if (s.isSymbolicLink() || !s.isDirectory())
       throw new Error(
-        "dist must be an engine-owned directory, not a symlink or file",
+        target + " must be an engine-owned directory, not a symlink or file",
       );
     await readFile(path.join(out, ".chaosppt-output"));
     exists = true;
@@ -239,7 +281,7 @@ async function publish(root, temp) {
     const s = await lstat(out).catch(() => null);
     if (s)
       throw new Error(
-        "Refusing to overwrite an existing dist without .chaosppt-output marker",
+        "Refusing to overwrite " + target + " without .chaosppt-output marker",
       );
   }
   if (exists) await rename(out, backup);
@@ -259,10 +301,15 @@ export async function buildProject(
     pdfMode = "vector",
     pptxMode = "compatible",
     motionMode = "native",
+    keepMotionGroups = false,
+    incremental = false,
+    summary = incremental,
     ids,
     scale,
   } = {},
 ) {
+  if (incremental && (formats.length || ids || !summary))
+    throw new Error("--incremental requires a full render without --slides");
   if (formats.some((f) => !["pdf", "pptx"].includes(f)))
     throw new Error("Supported export formats: pdf,pptx");
   if (!["vector", "raster"].includes(pdfMode))
@@ -284,19 +331,35 @@ export async function buildProject(
   let temp;
   try {
     await lock.writeFile(String(process.pid));
-    const fingerprint = await projectFingerprint(root);
+    const files = incremental ? new Map() : undefined;
+    const fingerprint = await projectFingerprint(root, files);
     temp = await mkdtemp(path.join(root, ".chaosppt-build-"));
     await mkdir(path.join(temp, "slides"));
     const pdf = await PDFDocument.create();
     pdf.setTitle(project.manifest.title);
     pdf.setCreator("ChaosPPT");
     const images = [];
+    const cache = incremental
+      ? await previewCache(project, files, temp, scale ?? project.manifest.render.scale)
+      : null;
+    let overview;
+    const imageName = id => `slides/${String(images.length + 1).padStart(3, "0")}-${id}.png`;
     const scenes = new Map();
     const requestedMotion = [],
       effectiveMotion = [];
     const conversion = { version: 1, mode: pptxMode, slides: [] };
     const result = await visitSlides(root, {
-      validateControls: pptxMode === "editable",
+      validateControls: pptxMode === "editable" || (!formats.length && summary),
+      summary, cache,
+      onReuse: async (slide, browser) => {
+        const hit = await cache.reuse(slide, browser, imageName(slide.id));
+        if (!hit) return null;
+        images.push(hit.image);
+        return hit.report;
+      },
+      onComplete: summary && !formats.length ? async browser => {
+        overview = await contactSheets(browser, temp, images, project.manifest);
+      } : undefined,
       ids,
       scale,
       onPage: async ({
@@ -307,6 +370,7 @@ export async function buildProject(
         issues,
         media,
         motion,
+        controls,
       }) => {
         if (motion) {
           requestedMotion.push(motion);
@@ -333,7 +397,7 @@ export async function buildProject(
           effectiveMotion.push(effective);
         }
         const index = images.length + 1,
-          name = `slides/${String(index).padStart(3, "0")}-${slide.id}.png`;
+          name = imageName(slide.id);
         // Screen media keeps PDF layout consistent with screenshot; @page still sets physical size.
         await page.emulateMedia({ media: "screen" });
         const png = await page.screenshot({
@@ -362,11 +426,9 @@ export async function buildProject(
           notes: slide.notes,
           sources: slide.sources,
         });
-        if (
-          formats.includes("pdf") &&
-          !report.issues.some((i) => i.severity === "error") &&
-          !issues.length
-        ) {
+        const hasErrors = () =>
+          [...report.issues, ...issues].some((i) => i.severity === "error");
+        if (formats.includes("pdf") && !hasErrors()) {
           if (pdfMode === "vector") {
             const bytes = await page.pdf({
               printBackground: true,
@@ -397,8 +459,7 @@ export async function buildProject(
         if (
           formats.includes("pptx") &&
           pptxMode === "editable" &&
-          !report.issues.some((i) => i.severity === "error") &&
-          !issues.some((i) => i.severity === "error")
+          !hasErrors()
         ) {
           const exported = await captureEditableScene(
             page,
@@ -406,6 +467,8 @@ export async function buildProject(
             temp,
             slide.id,
             effectiveMotion.at(-1),
+            keepMotionGroups,
+            controls,
           );
           scenes.set(slide.id, exported.scene);
           effectiveMotion[effectiveMotion.length - 1] = exported.scene.motion;
@@ -415,11 +478,20 @@ export async function buildProject(
       },
     });
     const { project: _, ...report } = result;
+    if (summary) {
+      report.partial = report.slides.length < project.manifest.slides.length;
+      if (cache) {
+        report.reused = cache.reused.size;
+        if (report.reused)
+          report.refreshed = report.slides.map(s => s.slideId).filter(id => !cache.reused.has(id));
+      }
+      if (overview?.length) report.overview = overview;
+    }
     if (formats.length && !report.ok) {
       const error = new Error(
         "Export stopped by diagnostic errors; run inspect --json or render to review",
       );
-      error.report = report;
+      error.report = summary ? compactReport(report) : report;
       throw error;
     }
     if ((await projectFingerprint(root)) !== fingerprint)
@@ -520,10 +592,8 @@ export async function buildProject(
         sha256: sha(await readFile(path.join(temp, "deck.pptx"))),
       });
     }
-    await writeFile(
-      path.join(temp, "report.json"),
-      JSON.stringify(report, null, 2),
-    );
+    const reportBytes = Buffer.from(JSON.stringify(report, null, 2));
+    await writeFile(path.join(temp, "report.json"), reportBytes);
     let motionAsset;
     if (motionActive && formats.includes("pptx")) {
       const bytes = Buffer.from(
@@ -551,6 +621,7 @@ export async function buildProject(
       version: 1,
       engine: "0.5.0",
       sourceFingerprint: fingerprint,
+      ...(cache ? { previewCache: cache.common, reportHash: sha(reportBytes) } : {}),
       createdAt: new Date().toISOString(),
       size: project.manifest.size,
       scale: scale ?? project.manifest.render.scale,
@@ -572,9 +643,9 @@ export async function buildProject(
       "ChaosPPT generated output\n",
     );
     if (report.ok) await verifyDirectory(temp);
-    const out = await publish(root, temp);
-    temp = null;
-    return {
+    const target = formats.length ? "dist" : ".chaosppt-preview";
+    const out = path.join(root, target);
+    const response = {
       ...report,
       output: out,
       pptxMode,
@@ -588,6 +659,18 @@ export async function buildProject(
       artifacts: artifacts.map((a) => path.join(out, a.file)),
       images: images.map((i) => path.join(out, i.file)),
     };
+    const payload = summary ? compactReport({
+      ...response, motionMode: formats.includes("pptx") ? motionMode : undefined,
+    }, conversion.slides) : response;
+    if (summary && !formats.length) {
+      await writePreviewIndex(temp, project.manifest, images, payload);
+      payload.viewer = "index.html";
+    }
+    if (summary)
+      await writeFile(path.join(temp, "summary.json"), JSON.stringify(payload, null, 2));
+    await publish(root, temp, target);
+    temp = null;
+    return payload;
   } finally {
     if (temp) await rm(temp, { recursive: true, force: true });
     await lock.close();

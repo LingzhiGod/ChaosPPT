@@ -1,12 +1,15 @@
 // Serialized by Playwright: keep this function dependency-free.
-export function inspectDOM() {
+export function inspectDOM(review = false) {
   const { size, slide } = window.__CHAOSPPT_CONFIG__;
-  const issues = [],
-    elements = [];
+  const issues = [], elements = [], lines = [];
+  const ownId = (e) =>
+    e?.dataset?.elementId || e?.dataset?.pptxId || e?.dataset?.pptxGroup || e?.id || null;
+  const ownerId = (e) => ownId(e) ||
+    ownId(e?.closest("[data-element-id],[data-pptx-id],[data-pptx-group]"));
   const issue = (e, code, message, severity = "error", extra = {}) =>
     issues.push({
       slideId: slide.id,
-      elementId: e?.dataset?.elementId || e?.id || null,
+      elementId: ownerId(e),
       code,
       severity,
       message,
@@ -45,7 +48,7 @@ export function inspectDOM() {
       !r.height
     )
       continue;
-    const elementId = e.dataset.elementId || e.id || null;
+    const elementId = ownId(e);
     if (elementId)
       elements.push({
         elementId,
@@ -95,10 +98,14 @@ export function inspectDOM() {
     if (directText.length && parseFloat(s.fontSize) < 14)
       issue(e, "SMALL_TEXT", "Text is below 14 CSS px", "warning");
     // Inline text does not expose meaningful client dimensions; measure its text ranges instead.
+    const control = e.closest('[data-pptx="text"]');
+    const checkOverlap = control && !e.closest("[data-allow-overlap]");
     for (const n of directText) {
       const range = document.createRange();
       range.selectNodeContents(n);
       for (const t of range.getClientRects()) {
+        if (checkOverlap && t.width && t.height)
+          lines.push({ control, rect: t });
         let ancestor = e;
         while (ancestor && ancestor !== document.body) {
           const a = getComputedStyle(ancestor),
@@ -119,10 +126,73 @@ export function inspectDOM() {
       }
     }
   }
+  // Compare rendered text lines, not box backgrounds, padding or sibling runs.
+  lines.sort((a, b) => a.rect.top - b.rect.top);
+  const reported = new Set();
+  for (let i = 0; i < lines.length; i++) {
+    const { control, rect: a } = lines[i];
+    for (let j = i + 1; j < lines.length; j++) {
+      const { control: other, rect: b } = lines[j];
+      if (b.top >= a.bottom) break;
+      if (control === other) continue;
+      const width = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const height = Math.min(a.bottom, b.bottom) - b.top;
+      if (width < 3 || height < Math.min(a.height, b.height) * 0.25) continue;
+      const key = [control.dataset.pptxId, other.dataset.pptxId].sort().join(":");
+      if (reported.has(key)) continue;
+      reported.add(key);
+      issue(control, "TEXT_OVERLAP", "Text overlaps another text control", "warning", {
+        otherElementId: ownerId(other),
+        bounds: { x: Math.max(a.left, b.left), y: b.top, width, height },
+      });
+    }
+  }
+  // A narrow final line after a long one is a review hint. Ignore deliberate
+  // line breaks, rotated labels and rich runs whose individual fragments lie.
+  const orphans = [];
+  if (review && root) {
+    for (const e of root.querySelectorAll('[data-pptx="text"]')) {
+      if (e.childElementCount || e.textContent.trim().length < 5) continue;
+      const s = getComputedStyle(e);
+      if (s.rotate !== "none" || s.visibility !== "visible") continue;
+      const range = document.createRange();
+      range.selectNodeContents(e);
+      const rects = [...range.getClientRects()].filter(r => r.width > 0);
+      const em = parseFloat(s.fontSize);
+      if (rects.length > 1 && rects.at(-1).width <= em * 1.25 &&
+          rects.at(-2).width >= em * 3)
+        orphans.push(e.dataset.pptxId);
+    }
+  }
   return {
     slideId: slide.id,
     title: slide.title || slide.id,
     issues,
     elements,
+    ...(orphans.length ? { orphans } : {}),
   };
+}
+
+// Serialized into Chromium only for diagnostics with a known target.
+export function matchingStyles(ids) {
+  const result = [];
+  for (const el of document.querySelectorAll("[data-element-id],[data-pptx-id],[data-pptx-group],[id]")) {
+    const id = [el.dataset.elementId, el.dataset.pptxId, el.dataset.pptxGroup, el.id]
+      .find(v => v && ids.includes(v));
+    if (!id) continue;
+    const selectors = [];
+    for (const sheet of document.styleSheets) {
+      try {
+        const file = sheet.href ? new URL(sheet.href).pathname.replace(/^\/files\//, "") : "inline";
+        if (file.startsWith("/__engine/")) continue;
+        for (const rule of sheet.cssRules) {
+          if (!rule.selectorText || !el.matches(rule.selectorText)) continue;
+          const display = rule.style.display ? " display=" + rule.style.display : "";
+          selectors.push(file + " " + rule.selectorText + display);
+        }
+      } catch { /* Cross-origin stylesheets can be opaque. */ }
+    }
+    result.push([id, { classes: [...el.classList], selectors: [...new Set(selectors)].slice(-4) }]);
+  }
+  return result;
 }

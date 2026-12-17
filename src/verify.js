@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
@@ -288,28 +289,33 @@ export async function verifyDirectory(directory) {
       }
     } else throw new Error(`Unknown artifact format: ${artifact.format}`);
   }
+  const formats = build.artifacts.map(a => a.format);
   return {
     ok: true,
     pages: build.slides.length,
-    formats: build.artifacts.map((a) => a.format),
+    formats,
     checks: [
       "source image hashes and dimensions",
-      "artifact hashes",
-      "PDF page count and dimensions",
-      "PPTX page order, embedded image hashes and placement",
-      "MP4/GIF original bytes, relationships, posters and placement",
+      ...(formats.length ? ["artifact hashes"] : []),
+      ...(formats.includes("pdf") ? ["PDF page count and dimensions"] : []),
+      ...(formats.includes("pptx") ? ["PPTX page order, embedded image hashes and placement"] : []),
+      ...(build.slides.some(s => s.media?.length) ? ["MP4/GIF media assets"] : []),
       ...(build.motion
         ? ["native motion targets, presets, timing and shared transitions"]
         : []),
-      ...(build.pptxMode === "editable"
+      ...(formats.includes("pptx") && build.pptxMode === "editable"
         ? ["native scene hashes, object order/types/positions and text content"]
         : []),
     ],
   };
 }
-export async function verifyProject(root) {
-  const p = await loadProject(root),
-    directory = path.join(p.root, "dist");
+export async function verifyProject(root, { preview = false } = {}) {
+  const p = await loadProject(root);
+  const dist = path.join(p.root, "dist");
+  const previewDir = path.join(p.root, ".chaosppt-preview");
+  const directory = preview || (!existsSync(dist) && existsSync(previewDir))
+    ? previewDir
+    : dist;
   const result = await verifyDirectory(directory);
   const build = JSON.parse(
     await readFile(path.join(directory, "build.json"), "utf8"),

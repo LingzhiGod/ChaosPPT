@@ -1,0 +1,121 @@
+// Design hints never change diagnostic status. Keep measurements in the local report.
+function groups(items, key) {
+  const map = new Map();
+  for (const item of items) {
+    const k = key(item);
+    if (!map.has(k)) map.set(k, []);
+    map.get(k).push(item);
+  }
+  return [...map.values()];
+}
+
+function normalize(text) {
+  return text.normalize("NFKC").toLowerCase()
+    .replace(/^(?:图表?|figure|fig\.?)\s*[\d.-]+/iu, "")
+    .replace(/[\s\p{P}\p{S}]/gu, "");
+}
+
+export function pageReview(scene, slide, index) {
+  if (!scene) return null;
+  const { width, height } = scene.size;
+  const texts = scene.nodes.filter(n => n.type === "richtext");
+  const title = texts.find(n => /^(title|page-title|h1)$/i.test(n.controlId)) ||
+    texts.find(n => slide.title && normalize(n.text) === normalize(slide.title));
+  const notes = texts.filter(n => n !== title &&
+    (/caption|footer|footnote|source|credit|注释|图注|来源/i.test(n.controlId) ||
+      (n.bounds.y >= height * .78 && n.style.fontSize < height * .026 &&
+       !/^\d+$/.test(n.text.trim()))));
+  const body = scene.nodes.filter(n => n !== title && !notes.includes(n) &&
+    n.bounds.width * n.bounds.height < width * height * .94 &&
+    (!n.style || n.style.fontSize >= height * .022));
+  const top = body.reduce((y, n) => Math.min(y, n.bounds.y), height);
+  const grid = body.map(({ type, bounds: b }) =>
+    [type, ...[b.x / width, (b.y - top) / height, b.width / width, b.height / height]
+      .map(v => Math.round(v * 10))].join(",")).sort().join("|");
+  return {
+    id: slide.id, index, purpose: slide.purpose,
+    layout: body.length >= 3 ? grid : null,
+    background: scene.background?.color,
+    heading: title && title.bounds.y < height * .25 ?
+      [title.style.fontFace, title.style.fontSize, title.style.bold, title.style.color.color].join("/") : null,
+    notes: notes.map(n => ({
+      element: n.controlId, text: n.text.trim(),
+      small: n.style.fontSize < height * .02 ? n.style.fontSize : undefined,
+      echo: Boolean(title && normalize(n.text) && normalize(n.text) === normalize(title.text)),
+    })),
+  };
+}
+
+function reviewDeck(slides) {
+  const rows = slides.map(s => s.review).filter(Boolean);
+  const notes = rows.flatMap(r => r.notes.map(n => ({ ...n, id: r.id })));
+  const ids = group => [...new Set(group.map(r => r.id))];
+  const advice = [];
+  const add = (code, group, extra) => advice.push({ code, slides: ids(group), ...extra });
+  for (const g of groups(notes.filter(n => n.echo), n => n.element))
+    add("CAPTION_REPEATS_TITLE", g, { element: g[0].element });
+  for (const g of groups(notes.filter(n => n.small), n => [n.element, n.small].join("/")))
+    add("SMALL_NOTE", g, { element: g[0].element, px: g[0].small });
+  for (const g of groups(notes.filter(n => n.text.length >= 6), n => n.text))
+    if (ids(g).length >= 3) add("REPEATED_NOTE", g, { text: g[0].text.slice(0, 80) });
+  for (const g of groups(slides.flatMap(s => (s.orphans || []).map(element =>
+    ({ id: s.slideId, element }))), n => n.element))
+    add("SHORT_LAST_LINE", g, { element: g[0].element });
+  for (let i = 0; i < rows.length;) {
+    let j = i + 1;
+    while (j < rows.length && rows[i].layout && rows[i].layout === rows[j].layout &&
+           rows[j].index === rows[j - 1].index + 1) j++;
+    const run = rows.slice(i, j);
+    if (run.length >= 3 && !(run[0].purpose && run.every(r => r.purpose === run[0].purpose)))
+      add("REPEATED_LAYOUT", run);
+    i = j;
+  }
+  for (const key of ["heading", "background"]) {
+    const candidates = rows.filter(r => r[key]);
+    const [common, ...rest] = groups(candidates, r => r[key]).sort((a, b) => b.length - a.length);
+    if (candidates.length < 4 || common.length <= candidates.length / 2) continue;
+    for (const g of rest)
+      add(key === "heading" ? "TITLE_VARIANT" : "BACKGROUND_VARIANT", g,
+        { common: common[0][key], observed: g[0][key] });
+  }
+  return advice;
+}
+
+export function compactReport(report, conversion = []) {
+  const { slides, ok, errors, warnings, output, artifacts, overview, partial, reused } = report;
+  const issues = slides.flatMap(s => s.issues.map(i => ({ ...i, slideId: s.slideId })));
+  const summary = {
+    ok, pages: slides.length, partial, errors, warnings, output, artifacts, overview, reused,
+    refreshed: report.refreshed,
+    issues: groups(issues, i => JSON.stringify(
+      [i.severity, i.code, i.elementId, i.otherElementId, i.message],
+    )).map(g => {
+      const { severity, code, elementId, otherElementId, message, bounds, styles } = g[0];
+      return { severity, code, elementId, otherElementId, message,
+        slides: [...new Set(g.map(i => i.slideId))], firstBounds: bounds, firstStyles: styles };
+    }),
+    review: reviewDeck(slides),
+  };
+  const plans = slides.map(s => s.motion).filter(Boolean);
+  if (plans.length) {
+    const active = report.motionMode === "static" ? [] : plans;
+    const effects = active.flatMap(p => p.events.map(e => e.effect));
+    const transitions = active.map(p => p.transition.effect).filter(e => e !== "none");
+    summary.motion = {
+      effects: effects.length, transitions: transitions.length,
+      morph: transitions.filter(e => e === "morph").length,
+      mode: report.motionMode,
+    };
+    if (slides.length >= 3 && !partial && report.motionMode !== "static" &&
+        effects.every(e => e.startsWith("fade")) && transitions.every(t => t === "fade"))
+      summary.motion.review = effects.length || transitions.length ? "FADE_ONLY" : "NO_MOTION";
+  }
+  if (conversion.length) {
+    summary.fonts = [...new Set(conversion.flatMap(s => s.fontRequirements))];
+    summary.rasters = conversion.flatMap(s => s.fallbacks.map(n =>
+      [s.slideId, n.sourceId || n.objectName, n.reason]));
+    summary.ungrouped = conversion.filter(s => s.ungroupedForMotion.length)
+      .map(s => [s.slideId, s.ungroupedForMotion]);
+  }
+  return summary;
+}

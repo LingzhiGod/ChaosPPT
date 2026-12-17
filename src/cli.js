@@ -11,23 +11,27 @@ Usage: chaosppt <command> <project-dir> [options]
   init       Create a Chinese 2-page explicit-controls starter in an empty directory
   dev        Local preview with keyboard navigation and live reload
   inspect    Diagnose all slides without writing artifacts
-  render     Render PNGs and report to <project>/dist
+  render     Render PNGs and report to <project>/.chaosppt-preview
   export     Export PNGs plus PDF and/or compatible/editable PPTX to dist
   verify     Check current source fingerprint and generated artifacts
 
 Options:
   --json                Structured output (all commands)
+  --summary             Compact diagnostics and design review (inspect/render/export)
+  --incremental         Reuse unchanged static pages on full render, implies --summary
+  --preview             Verify the last render instead of the exported dist
   --slides id1,id2       Select pages for inspect/render in manifest order
   --scale 1..4           PNG pixel ratio for inspect/render/export
   --format pdf,pptx     Export formats (default: pdf,pptx)
   --motion-mode native  native (default) or static; PDF/PNG always authored static layout
+  --keep-motion-groups  Preserve animated child nesting even if WPS drops child effects
   --pptx-mode compatible  compatible (default) or editable (hybrid native objects)
   --pdf-mode vector     vector (default) or raster
   --port 4173           Dev server port (default: auto)
   --help                Show this help
 
 Exit codes: 0 success; 1 diagnostics/verification failure; 2 usage/configuration/runtime error.
-Only engine-owned dist directories are replaced. Failed exports preserve prior output.
+Render and export replace separate engine-owned directories. Failed exports preserve prior output.
 `;
 let json = process.argv.includes("--json");
 try {
@@ -36,12 +40,16 @@ try {
     strict: true,
     options: {
       json: { type: "boolean" },
+      summary: { type: "boolean" },
+      incremental: { type: "boolean" },
+      preview: { type: "boolean" },
       slides: { type: "string" },
       scale: { type: "string" },
       format: { type: "string" },
       "pdf-mode": { type: "string" },
       "pptx-mode": { type: "string" },
       "motion-mode": { type: "string" },
+      "keep-motion-groups": { type: "boolean" },
       port: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
@@ -56,10 +64,10 @@ try {
     const allowed = {
       init: [],
       dev: ["port"],
-      inspect: ["slides", "scale"],
-      render: ["slides", "scale"],
-      export: ["format", "pdf-mode", "pptx-mode", "motion-mode", "scale"],
-      verify: [],
+      inspect: ["slides", "scale", "summary"],
+      render: ["slides", "scale", "summary", "incremental"],
+      export: ["format", "pdf-mode", "pptx-mode", "motion-mode", "keep-motion-groups", "scale", "summary"],
+      verify: ["preview"],
     };
     if (!Object.hasOwn(allowed, command))
       throw new Error(`Unknown command: ${command}`);
@@ -89,17 +97,21 @@ try {
         });
     }
     if (command === "inspect")
-      result = await inspectProject(root, { ids, scale });
-    if (command === "render") result = await buildProject(root, { ids, scale });
+      result = await inspectProject(root, { ids, scale, summary: v.summary });
+    if (command === "render") result = await buildProject(root, {
+      ids, scale, summary: v.summary || v.incremental, incremental: v.incremental,
+    });
     if (command === "export")
       result = await buildProject(root, {
         formats: (v.format || "pdf,pptx").split(","),
         pdfMode: v["pdf-mode"] || "vector",
         pptxMode: v["pptx-mode"] || "compatible",
         motionMode: v["motion-mode"] || "native",
+        keepMotionGroups: v["keep-motion-groups"],
+        summary: v.summary,
         scale,
       });
-    if (command === "verify") result = await verifyProject(root);
+    if (command === "verify") result = await verifyProject(root, { preview: v.preview });
     process.stdout.write(JSON.stringify(result, null, json ? 0 : 2) + "\n");
     if (!result.ok) process.exitCode = 1;
   }

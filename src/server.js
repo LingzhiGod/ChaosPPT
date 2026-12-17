@@ -32,7 +32,7 @@ const mime = {
   ".mp4": "video/mp4",
   ".gif": "image/gif",
 };
-export async function projectFingerprint(root) {
+export async function projectFingerprint(root, files) {
   const hash = createHash("sha256");
   async function walk(dir) {
     for (const name of (await readdir(dir)).sort()) {
@@ -47,9 +47,12 @@ export async function projectFingerprint(root) {
           throw new Error("Directory symlinks are not supported");
         await walk(p);
       } else {
-        await safeFile(root, path.relative(root, p));
-        hash.update(path.relative(root, p));
-        hash.update(await readFile(p));
+        const relative = path.relative(root, p).split(path.sep).join("/");
+        await safeFile(root, relative);
+        hash.update(relative);
+        const bytes = await readFile(p);
+        hash.update(bytes);
+        files?.set(relative, createHash("sha256").update(bytes).digest("hex"));
       }
     }
   }

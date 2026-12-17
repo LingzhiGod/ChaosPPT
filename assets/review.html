@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ChaosPPT · 设计审阅</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#13171a;color:#f1f3f4;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+header,footer,figcaption{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:18px 4vw;border-bottom:1px solid #363c40;position:sticky;top:0;background:#171b1e;z-index:1}
+strong{color:#d3fc85} h1{margin:0;font-size:18px;font-weight:600;flex:1}
+button{font:inherit;border:1px solid #545f67;color:inherit;background:#242a2e;padding:6px 13px;border-radius:7px;cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#d3fc85;color:#13171a}
+button:disabled{opacity:.4;cursor:default}
+main{display:grid;gap:28px 24px;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));padding:32px 4vw}
+figure{margin:0} figure button{display:block;width:100%;padding:0;border:0;border-radius:0}
+figure button:hover{outline:3px solid #d3fc85} figure img{width:100%;height:auto;display:block}
+figcaption{margin-top:10px} small{color:#b7c3c8} .hint{color:#edc589;font-size:13px}
+dialog{width:100vw;height:100dvh;max-width:none;max-height:none;border:0;padding:0;background:#121619;color:inherit}
+dialog[open]{display:grid;grid-template-rows:minmax(0,1fr) auto}
+section{overflow:auto;display:flex;background:#080a0c}
+#large{margin:auto;max-width:100%;max-height:100%;cursor:zoom-in;flex:none}
+#large.full{max-width:none;max-height:none;cursor:zoom-out}
+footer{padding:15px 4vw} #detail{flex:1;min-width:160px}
+a{color:#d3fc85}
+</style>
+<header><strong>ChaosPPT</strong><h1></h1><small id="stats"></small><button id="filter" aria-pressed="false">只看待审页</button></header>
+<main></main>
+<dialog aria-label="页面细节">
+  <section><img id="large" alt="页面预览"></section>
+  <footer><button id="prev">←</button><button id="next">→</button><div id="detail"></div>
+    <button id="zoom">原始像素</button><a id="file" target="_blank" rel="noopener">打开原图</a><button id="close">关闭</button>
+  </footer>
+</dialog>
+<script id="data" type="application/json">__REVIEW_DATA__</script>
+<script>
+const $ = selector => document.querySelector(selector)
+const { title, pages } = JSON.parse($('#data').textContent)
+const labels = {
+  CAPTION_REPEATS_TITLE: '图注重复标题', SMALL_NOTE: '小字', REPEATED_NOTE: '重复说明',
+  SHORT_LAST_LINE: '末行过短', REPEATED_LAYOUT: '连续相似构图',
+  TITLE_VARIANT: '标题样式变化', BACKGROUND_VARIANT: '背景变化'
+}
+let current, items, flagged = false
+$('h1').textContent = title
+function draw() {
+  items = pages.filter(p => !flagged || p.hints.length)
+  $('#stats').textContent = items.length + ' / ' + pages.length + ' 页 · 浏览器静态预览'
+  $('main').replaceChildren()
+  items.forEach((p,i) => {
+    const figure = document.createElement('figure')
+    figure.innerHTML = '<button><img loading="lazy"></button><figcaption></figcaption><div class="hint"></div>'
+    const img = figure.querySelector('img')
+    img.src = p.file
+    img.alt = p.label
+    figure.querySelector('button').onclick = () => show(i)
+    figure.querySelector('figcaption').textContent = p.label
+    figure.querySelector('.hint').textContent = p.hints.map(h => labels[h] || h).join(' · ')
+    $('main').append(figure)
+  })
+  if (!items.length) $('main').textContent = '没有带提示的预览图'
+}
+function zoom(full) {
+  $('#large').classList.toggle('full', full)
+  $('#zoom').textContent = full ? '适应窗口' : '原始像素'
+}
+function show(i) {
+  if (!items[i]) return
+  current = i
+  const p = items[i]
+  zoom(false)
+  $('#file').href = $('#large').src = p.file
+  $('#detail').textContent = [p.label, ...p.hints.map(h => labels[h] || h)].join(' · ')
+  $('#prev').disabled = !i
+  $('#next').disabled = i === items.length - 1
+  if (!$('dialog').open) $('dialog').showModal()
+}
+$('#filter').onclick = () => {
+  flagged = !flagged
+  $('#filter').setAttribute('aria-pressed',String(flagged))
+  draw()
+}
+$('#prev').onclick = () => show(current - 1)
+$('#next').onclick = () => show(current + 1)
+$('#large').onclick = $('#zoom').onclick = () => zoom(!$('#large').classList.contains('full'))
+$('#close').onclick = () => $('dialog').close()
+$('dialog').onkeydown = e => {
+  if (e.key === 'ArrowLeft') show(current - 1)
+  if (e.key === 'ArrowRight') show(current + 1)
+}
+draw()
+</script>
+</html>
