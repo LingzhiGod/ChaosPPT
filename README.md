@@ -1,328 +1,296 @@
 # ChaosPPT
 
-**用 DSL、JSON 或 HTML/CSS 设计，浏览器无头预览，编译为 PDF 与 PowerPoint。**
+**用浏览器设计幻灯片，把确认后的版面编译为可编辑的 PowerPoint 和静态 PDF。**
 
-新稿可用 `node src/cli.js init ../my-deck --source dsl` 或 `--source json`。两者共用[同一套设计语义](skills/chaosppt/references/scene.md)，支持母版、布局、分层素材和跨页动效。下文以 HTML 项目为例。
+ChaosPPT 包含一个给 Agent 用的设计 Skill 和一套可独立运行的本地引擎。Agent 决定讲什么、画面如何构成、观众该跟随哪个变化。引擎负责计算布局、生成预览、检查问题，并把文字、形状、图片、编组和动画写入 PPTX。
 
-ChaosPPT 包含一个面向 Agent 的设计 Skill 和一个本地渲染引擎。新建页面采用显式控件：一段文字对应一个富文本框，一个组件对应一个原生编组；需要保留复杂绘制时，显式使用图片控件。
+**v0.6.0** · Node.js 20+ · Playwright · 预览与编译无需启动 PowerPoint 或 WPS
 
-当前引擎版本 **0.6.0** · Node.js **20+** · Chromium / Playwright
+[安装 Skill](#安装-skill) · [快速开始](#快速开始) · [两页动效示例](#两页动效示例) · [预览与改稿](#预览与改稿) · [导出模式](#导出模式) · [更新日志](CHANGELOG.md)
 
-[快速开始](#快速开始) · [安装-skill](#安装-skill) · [控件模型](#控件模型) · [导出模式](#导出模式) · [能力边界](#能力边界) · [更新日志](CHANGELOG.md)
+## 选择设计入口
 
-## 核心能力
+| 你要做什么 | 创建项目 | 修改哪里 |
+| --- | --- | --- |
+| 让 Agent 起稿、调整构图、编排跨页动画 | `init ../my-deck --source dsl` | `design.dsl`，一行写一个图层或动作 |
+| 从结构化数据批量生成页面 | `init ../my-deck --source json` | `design.json`，与 DSL 共用布局和校验 |
+| 使用富文本、视频、Canvas 或自定义字体文件 | `init ../my-deck --source html` | `deck.json`、页面 HTML、`theme.css` 和素材 |
 
-- **主题先行**：先确定美学方向、全稿背景/配色和字体层级，再设计页面
-- **显式控件**：文本、形状、图片、编组、媒体和栅格化六类控件
-- **完整富文本**：一个文本控件保留为一个文本框，支持局部强调与框内换行
-- **原生编组**：支持嵌套组、组件整体移动和取消组合后的独立编辑
-- **双模式导出**：兼容模式侧重外观，可编辑模式侧重原生对象
-- **媒体嵌入**：本地 MP4/GIF 可随 PPTX 内嵌，PDF/PNG 使用静态画面
-- **稳定捕获**：字体/图片等待、显式异步任务、捕获钩子、超时和布局诊断
-- **可追溯验证**：源指纹、文件哈希、页序、控件、编组、富文本及媒体关系检查
+表中的命令省略了 `node src/cli.js`。新稿推荐从 DSL 开始。为兼容已有用法，省略 `--source` 时仍创建两页 HTML 模板。
 
-已有 HTML 项目仍可使用旧推断路径；**新项目推荐显式控件，而不是任意网页自动转 PPT**。
+每个项目选择一种入口。引擎优先读取 `deck.json`。没有它时，根目录只能有一个 `design.dsl` 或 `design.json`。DSL 会在内存中转成统一的设计 JSON，日常改稿直接编辑源文件即可。
 
-## 快速开始
+## 安装 Skill
+
+在已安装 Node.js 和 npm 的环境中获取仓库。只想使用命令行也从这里获取代码。
 
 ```sh
 git clone https://github.com/LingzhiGod/ChaosPPT.git
 cd ChaosPPT
-npm ci
-npx playwright install chromium
-
-# 在空目录中创建两页中文显式控件模板
-node src/cli.js init ../my-deck
-node src/cli.js dev ../my-deck --port 4173
 ```
 
-打开终端返回的本机地址。预览支持保存后刷新、方向键翻页，以及显式声明的控件动画和页面转场；窗口变化只缩放画布，不改变页面布局。F 切换演示布局。
+在 Codex 中使用时，运行以下安装命令。只用本地引擎可直接跳到[快速开始](#快速开始)。
 
-在另一个终端中检查并导出：
+```sh
+npm run install-skill
+```
+
+默认安装到 `$CODEX_HOME/skills/chaosppt`，未设置 `CODEX_HOME` 时使用 `~/.codex/skills/chaosppt`。安装器会复制 Skill、引擎、模板与锁文件，并安装运行依赖。Windows 上若缺少对应的 Chromium 且已有 Microsoft Edge，可自动使用无头 Edge。
+
+**已有安装需要单独更新。** 拉取仓库不会更新已安装的副本。安装器会保留现有目录。可用 `node scripts/install-skill.mjs /path/to/new/chaosppt` 安装到一个尚不存在的目录，验证后备份并替换旧副本。手动复制 Skill 时，可将 `CHAOSPPT_ENGINE` 指向装好依赖的仓库。
+
+在新会话中可以这样交代任务。
+
+> 使用 $chaosppt，把我的材料做成 8 页产品演示。先做封面和一组从总览推进到细节的页面，边设计边安排动画。沿用我给的参考图风格，保留可编辑的标题和数据，最后交付源文件、可编辑 PPTX 和 PDF。
+
+## 快速开始
+
+以下命令在仓库根目录运行。首次使用本地引擎时安装依赖和浏览器。Windows 已配置可用的 Edge 时可以跳过 Chromium 下载。
+
+```sh
+npm ci
+npx playwright install chromium
+node src/cli.js --version
+node src/cli.js init ../my-deck --source dsl
+```
+
+项目目录需要为空。打开 `../my-deck/design.dsl`，保留初始标题页试运行，或用[两页示例](#两页动效示例)替换文件内容。
+
+### 设计与预览
 
 ```sh
 node src/cli.js render ../my-deck --incremental --json
+```
+
+打开 `../my-deck/.chaosppt-preview/index.html` 离线查看整稿和单页。图片显示静态排版。要检查转场和点击顺序，运行 `node src/cli.js dev ../my-deck --port 4173`，打开终端返回的网址，用方向键翻页。保存源文件后页面会刷新，按 Ctrl+C 停止服务。
+
+### 编译与验证
+
+```sh
 node src/cli.js export ../my-deck --format pdf,pptx --pptx-mode editable --summary --json
 node src/cli.js verify ../my-deck --json
 ```
 
-输出在 `my-deck/dist/`。如果 npm 缓存存在权限问题，可指定独立缓存：`npm ci --cache /tmp/chaosppt-npm-cache`。
+成品在 `../my-deck/dist/deck.pptx` 和 `../my-deck/dist/deck.pdf`。交付可修改的工程时，一并保留设计源和它使用的本地素材。
 
-## 安装 Skill
+## 两页动效示例
 
-```sh
-npm run install-skill
+把下面的内容保存为 `design.dsl`，无需额外图片。第一页展示三个观鸟点。翻到第二页时，“潮间带”从中间移到左边，右侧再擦入观察提示。
 
-# 或选择另一个尚不存在的安装目录
-node scripts/install-skill.mjs /absolute/path/to/skills/chaosppt
+```text
+deck "观鸟路线" 1600 900 #102D29
+style title size=68 weight=700 color=#F6F4E8
+style stop size=38 weight=700 align=center valign=center fill=#28524A color=#FFFFFF
+page route "路线总览"
+text title 100 100 1380 120 "沿着河口，找三处观鸟点" role=title
+shape line 260 448 1080 4 fill=#A0BBAE
+text woods 100 390 360 120 "防风林" role=stop
+text shore 620 390 360 120 "潮间带" role=stop fill=#D6F873 color=#102D29
+text bay 1140 390 360 120 "内湾" role=stop
+page detail "潮间带" from=route
+transition morph 900
+remove line
+remove woods
+remove bay
+change title text="退潮后，留意泥滩上的足迹"
+change shore move=-520,0
+text note 550 395 950 110 "先找浅水边缘，再沿水线观察" size=46 color=#F6F4E8 valign=center
+animate note reveal-in direction=left trigger=after-previous durationMs=400
 ```
 
-默认安装到 `$CODEX_HOME/skills/chaosppt`；未设置 `CODEX_HOME` 时使用 `~/.codex/skills/chaosppt`。安装器复制 Skill、引擎、模板及锁文件并安装依赖。Windows 上若未安装 Playwright 对应的 Chromium 且已有 Microsoft Edge，可直接使用 Edge，安装器会跳过 Chromium 下载。其他情况使用 Playwright 的 Chromium。
+- 坐标依次为左、上、宽、高，单位为画布像素。`style` 定义共享样式，`role` 让控件引用样式。单行标签用 `align=center valign=center` 居中。
+- `from=route` 继承第一页的图层。`change` 只写变化，`remove` 移除不再需要的对象。相邻 Morph 页中符合条件的同名对象会自动匹配。
+- `transition morph 900` 指定 900 毫秒转场。`animate` 控制页内动作。示例中的提示在到达第二页后自动出现。需要讲者点击时改成 `trigger=on-click`。
 
-安装后可以请求：
+### 用 JSON 生成页面
 
-> 使用 $chaosppt，先确定整份 PPT 的统一主题、配色和字体层级，再把我的材料做成 12 页显式控件演示稿，导出可编辑 PPTX 和 PDF。
+运行 `node src/cli.js init ../my-json-deck --source json`，将 `../my-json-deck/design.json` 替换为下面的内容。这个最小示例把一行标题放在画布中心。
 
-**更新已有 Skill：** 安装器不会覆盖既有目录。先安装到新的临时目录，验证后备份并替换旧目录，避免丢失本地定制。已安装的 Skill 自带引擎，更新仓库不会自动更新该副本。必要时重新打开会话以加载新指令。
+```json
+{
+  "title": "观鸟路线",
+  "slides": [{
+    "id": "cover",
+    "layers": [{
+      "kind": "text", "id": "title", "text": "沿着河口，找三处观鸟点",
+      "box": [0, 0, 1320, 150], "anchor": "center",
+      "size": 68, "align": "center", "valign": "center"
+    }]
+  }]
+}
+```
 
-如果只手动复制 `skills/chaosppt` 文件夹，需要将 `CHAOSPPT_ENGINE` 指向已安装依赖的引擎仓库；仓库内的 Skill runner 可直接定位本仓库。
+运行 `node src/cli.js render ../my-json-deck --incremental --json` 查看结果。要获取前面两页动效示例对应的完整 JSON，运行 `node src/cli.js scene ../my-deck --json`，取返回值中的 `design` 字段。编译目录中的 `*-scene.json` 记录浏览器实测结果，不能直接用作设计源。
+
+[完整设计语法与 JSON 示例](skills/chaosppt/references/scene.md) · [动效设计与旋转平滑](skills/chaosppt/references/motion.md)
 
 ## 推荐设计流程
 
-**大纲与动作 → 视觉方向 → 共享主题 → 播放代表段落 → 全稿审阅 → 编译与验证**
+### 先安排讲述节奏
 
-放映稿从大纲阶段选择值得演示的变化。生成素材前安排起止构图和独立图层，首轮样稿就播放关键段落。用户指定静态或只需要 PDF 时跳过动效设计。
+放映稿在大纲阶段就选出值得演示的变化。例如，从照片墙里选中一张照片，放大后再揭示构图说明。生成素材前先确定哪些图层会动、动作停在哪里、何时等待讲者点击。用封面和一组复杂内容页验证视觉方向，第一轮就播放关键段落。固定页数时优先利用相邻页或页内动画。静读稿可以直接并排展示证据。
 
-在开始第一张页面的视觉设计前：
+### 让程序计算重复布局
 
-1. 在项目 `design-spec.md` 中记录美学方向、背景政策和完整配色方案
-2. 为封面标题、H1/H2/H3、正文、图表标签、图注和页脚确定字体、字号、字重、行距及颜色
-3. 将决定落实到共享 `theme.css` 和母版，再开始设计页面
-4. 默认全稿统一背景；需要变体时，预先规定其页面角色和文字/强调色映射
-5. 通过构图和留白产生变化，不逐页临时换字体、换配色或缩字号
+下面的独立示例用一套母版和一个等分组排出三个观鸟点。修改组宽或间距，子项会一起重新排列。
 
-Skill 还包含图表选型、数据编码、可读性和文案规范：短标题、标签、要点和独立短句默认不加句号；不额外附加制作占位与防御性小字，必要来源和业务信息按语境保留。
-
-详细参考：[设计流程](skills/chaosppt/references/design-workflow.md) · [图表选型](skills/chaosppt/references/design-principles.md) · [内容与版面约束](skills/chaosppt/references/constraints.md)
-
-## 控件模型
-
-```html
-<section class="slide" data-pptx-layout="controls">
-  <div
-    data-pptx-group="card"
-    style="position:relative;width:640px;height:300px"
-  >
-    <div
-      data-pptx="shape"
-      data-pptx-id="card-bg"
-      style="position:absolute;inset:0;background:#e4ebdc;border-radius:12px"
-    ></div>
-    <div style="position:relative;padding:28px">
-      <div
-        data-pptx="text"
-        data-pptx-id="body"
-        style="font-size:28px;line-height:1.5"
-      >
-        一个完整段落，包含 <b>局部加粗</b><br />
-        换行仍在同一个文本框内
-      </div>
-    </div>
-  </div>
-</section>
+```text
+deck "观鸟路线" 1600 900 #102D29
+style stop size=38 weight=700 align=center valign=center fill=#28524A color=#FFFFFF
+master base
+text counter 1300 50 200 60 "{{page}} / {{total}}" size=26 color=#FFFFFF align=right
+page route "路线总览" master=base
+group stops 0 0 1400 120 anchor=center flow=row gap=40
+text woods "防风林" role=stop
+text shore "潮间带" role=stop fill=#D6F873 color=#102D29
+text bay "内湾" role=stop
+end
 ```
 
-| 控件   | 标记                 | 可编辑模式的输出                              |
-| ------ | -------------------- | --------------------------------------------- |
-| 文本   | `data-pptx="text"`   | 一个富文本框，保留段落、内联样式和换行        |
-| 形状   | `data-pptx="shape"`  | 一个原生矩形、圆角矩形或椭圆                  |
-| 图片   | `data-pptx="image"`  | 一个可替换图片对象，保留渲染后的裁剪结果      |
-| 编组   | `data-pptx="group"`  | 一个真实 PPT 编组，支持嵌套                   |
-| 媒体   | `data-pptx="media"`  | 一个内嵌 MP4/GIF 对象，另需 `data-pptx-media` |
-| 栅格化 | `data-pptx="raster"` | 一个图片对象，按非透明内容裁紧边界            |
+- `anchor=center` 将组放在画布中心，前两个数变成相对偏移。`flow=row` 横向等分，`flow=column` 纵向等分。自由摆放时直接写坐标。
+- 跨页复用的品牌标记和页码放进 `master`。用样式角色统一字号、色彩与对齐。章节变体可标 `variant`，刻意保持相同构图的对照页可标同一个 `compare`。
+- 按内容选择构图。流程页强调顺序，对照页对齐同一证据，细节页让主体占据更多空间。保留必要的数据口径和来源，删掉只重复标题的图注。
 
-- 每个控件需要页面内唯一的 `data-pptx-id`；`data-pptx-group="card"` 是 group + ID 的简写
-- 未标记容器可以使用 Grid/Flex 布局，但不能直接承载可见文字、背景、边框等内容
-- 编组背景应另设 shape 控件；文本控件本身可以有受支持的填充、边框和 padding
-- 文本框内使用文字、`span`、`b/strong`、`i/em`、`u`、`s/strike`、`br`，不嵌套其他控件
-- 单行标签在文本控件上设置 `text-align: center; align-content: center; white-space: nowrap` 和对称内边距。可编辑导出使用原生水平及垂直居中、单倍行距。旧模板中贴合文字宽高的单行底色标签也会自动居中。
-- 不支持的显式结构返回 `CONTROL_INVALID`，不再静默拆成大量碎片或图片
+### 用生图模型准备分层素材
 
-详见 [控件契约](skills/chaosppt/references/controls.md)。
+1. **先定构图。** 用生图模型生成参考图，或直接使用已有设计稿。把参考图保存在项目内，用 `ref` 标记。它只参与预览对照。
+2. **再准备图层。** 用外部工具拆出或单独生成背景、主体、装饰和透明艺术字。普通文字、数据和标注用原生控件重建。定制艺术字默认保留整句透明图并关联准确原文，需要单字独立运动时再拆分。
+3. **按需补清晰度。** 比较预览和参考图，检查实际裁切与放大倍数。只替换清晰度不足的图层，保留已确认的素材和对象 ID。
+
+下面是一个摄影封面示例，运行前需在项目的 `assets/` 目录放入对应的三张本地图片。
+
+```text
+deck "河口观察" 1600 900 #102D29
+asset coast assets/coast.jpg
+page cover "河口观察" ref=assets/sketch.png
+photo background 0 0 1600 900 asset=coast focus=0.8,0.5
+artwork headline 100 160 880 190 "潮水退去之后" asset=assets/title.png visible=true
+text subtitle 108 390 900 88 "河口观鸟手记" size=42 color=#FFFFFF
+```
+
+`photo` 默认覆盖裁切，`focus` 按比例调整取景位置。`image` 和 `artwork` 默认完整放入框内。`visible=true` 按非透明边界排版。素材可标记 `status=reuse`、`status=upgrade` 或 `status=generate`。这些标记只记录制作计划，预览仍需要可用的本地文件。引擎不会自动调用生图模型或把整页图片拆成可编辑控件。
+
+### 动画与跨页平滑过渡
+
+| 设计意图 | DSL 写法 | 注意事项 |
+| --- | --- | --- |
+| 从总览推进到特写 | `change hero move=180,0 scale=1.4 rotate=-8` | 围绕中心缩放外框并设置角度，字号单独设置 |
+| 制造前后景视差 | 远景用 `move=-30,0`，近景用 `move=-160,0` | 两层共用转场时长，检查边缘是否露底 |
+| 焦点框跟随主体 | `change frame follow=hero` | 跟随未旋转外框的位置与大小，旋转需要单独声明 |
+| 落点后揭示说明 | `animate note reveal-in direction=left trigger=after-previous` | 进入、退出可使用淡化、飞入飞出或擦除 |
+
+跨页示例中的 `change` 用在带 `from` 的页面上。用 `transition morph 900` 声明目标页转场。顶层同名同类的非组对象可自动匹配，母版和带页内动作的对象除外。组需要显式声明 `shared=key`。平移、缩放和跟随指令适用于顶层非组对象。
+
+[设计流程](skills/chaosppt/references/design-workflow.md) · [图表选型](skills/chaosppt/references/design-principles.md) · [内容与版面约束](skills/chaosppt/references/constraints.md) · [动画与编组](skills/chaosppt/references/motion.md)
+
+## 预览与改稿
+
+在仓库根目录按需选择命令。表中的 `detail` 来自上面的两页示例。
+
+| 任务 | 命令 |
+| --- | --- |
+| 全稿增量预览 | `node src/cli.js render ../my-deck --incremental --json` |
+| 查看参考对照和隐字构图 | `node src/cli.js render ../my-deck --boards --json` |
+| 仅看指定页面 | `node src/cli.js render ../my-deck --slides detail --summary --json` |
+| 强制全稿重新测量 | `node src/cli.js render ../my-deck --summary --json` |
+| 只检查控件和布局 | `node src/cli.js inspect ../my-deck --summary --json` |
+| 校验最近一次预览 | `node src/cli.js verify ../my-deck --preview --json` |
+
+`--incremental` 和 `--boards` 都会返回摘要，两者分开使用。增量模式只适用于全稿。连续增量预览可复用未变化的本地静态控件页，DSL 和 JSON 项目更换已引用的图片时可只刷新使用它的页面。修改共享清单或截图倍率可能刷新全稿。更换系统字体后请强制重新测量。正式编译始终处理全稿。
+
+### 怎么读预览结果
+
+- **先看全稿。** 在 `.chaosppt-preview/` 打开 `index.html`，多页项目还会生成 `overview-*.png`，每张最多 24 页。
+- **再看构图。** `--boards` 生成 `layout-*.png`，隐藏显式文字和标为 `artwork` 的图层。标有 `ref` 的页面另有 `compare-*.png`，并排显示参考图和浏览器实渲图。普通图片中已有的字仍然可见。
+- **按问题改稿。** 摘要里的 `issues` 合并相同问题并列出受影响页面。`review` 提醒重复图注、小字、孤行、角色样式漂移、雷同构图、图片放大和透明留白。三页及以上的完整稿件还会提示缺少动画或全稿只用淡化。审阅提示由设计者判断取舍。
+- **按需查细节。** DSL 和 JSON 项目预览时自动生成 `design-spec.md` 和 `assets.json`。改稿时编辑设计源和原始素材。摘要模式保存 `summary.json`，完整诊断见 `report.json`。
+
+**预览与成品彼此独立。** 每次 `render` 都替换 `.chaosppt-preview/`，单页预览后目录里只剩所选页面。它会保留已有的 `dist/`。
 
 ## 导出模式
 
+| 输出 | 选择 | 得到什么 |
+| --- | --- | --- |
+| 可编辑 PPTX | `--pptx-mode editable` | 支持的原生文本框、形状、图片、嵌套编组和声明式动画 |
+| 兼容 PPTX | `--pptx-mode compatible`，CLI 默认值 | 每页使用浏览器截图，另保留显式媒体。含控件动画或共享 Morph 时需明确选择静态化 |
+| PDF | `--format pdf` | 默认尽量保留文字和矢量。需要截图式 PDF 时加 `--pdf-mode raster` |
+
+**每次成功编译都会替换整个 `dist/`。** 同时需要 PPTX 和 PDF 时，用快速开始中的 `--format pdf,pptx` 一次生成。另做兼容版前，先把需要保留的成品复制到项目目录之外。失败时会保留上一次成功导出。
+
 ```sh
-# 默认：兼容模式
-node src/cli.js export ../my-deck --pptx-mode compatible
-
-# 显式控件推荐：可编辑模式
-node src/cli.js export ../my-deck --pptx-mode editable
-
-# 截图式 PDF；默认 vector 尽可能保留文字和矢量
-node src/cli.js export ../my-deck --format pdf --pdf-mode raster
+# 仅在需要静态兼容版时运行
+node src/cli.js export ../my-deck --format pptx --pptx-mode compatible --motion-mode static
 ```
 
-| 内容                | 兼容模式         | 可编辑模式（显式控件）                 |
-| ------------------- | ---------------- | -------------------------------------- |
-| 文字/形状           | 页面截图         | 原生文本框、形状                       |
-| 组件编组            | 烘焙在页面截图中 | 原生嵌套编组                           |
-| 普通图片            | 页面截图         | 独立图片对象                           |
-| Canvas/SVG/复杂效果 | 页面截图         | 显式 `raster` 图片控件                 |
-| 标记的 MP4/GIF      | 原生媒体         | 原生媒体                               |
-| PDF/PNG             | 浏览器静态输出   | 同一浏览器静态输出，不受 PPTX 模式影响 |
+PDF 和 PNG 呈现设计时的静态排版。若入场和退场对象在同一位置叠放，请单独检查静态版的可读性。
 
-旧的未标记 HTML 在 editable 模式下仍走推断路径，可能将文字拆成视觉行/片段。这是迁移兼容能力，不是新控件规范的行为。
+### 编译后检查什么
 
-可编辑模式会输出 `conversion.json`，列出控件、编组、字体和栅格化记录。**对象数量不是视觉还原率，也不代表已经达到 95% 原生化。** 兼容模式优先保留浏览器静态外观；可编辑模式需检查实际 Office 渲染和字体可用性。
-
-## MP4/GIF 与异步内容
-
-```html
-<video
-  data-pptx="media"
-  data-pptx-id="demo-video"
-  data-pptx-media
-  src="assets/demo.mp4"
-  poster="assets/poster.png"
-  controls
-  preload="metadata"
-  style="width:640px;height:360px;object-fit:fill"
-></video>
-
-<img
-  data-pptx="media"
-  data-pptx-id="demo-gif"
-  data-pptx-media
-  src="assets/demo.gif"
-  alt="演示动画"
-  style="width:640px;height:360px;object-fit:fill"
-/>
-```
-
-MP4 需要本地 PNG/JPEG 封面。原始媒体字节内嵌到 PPTX；PDF/PNG 使用视频封面或 GIF 首帧。HTML 的自动播放、静音、循环设置不自动映射为 PPTX 播放设置。
-
-异步数据或 Canvas 绘制在脚本初始化时注册：
-
-```js
-ChaosPPT.waitUntil(
-  (async () => {
-    const response = await fetch("../assets/data.json");
-    if (!response.ok) throw new Error("数据加载失败");
-    const data = await response.json();
-    await document.fonts.load('400 24px "Noto Sans SC"');
-    // 完成绘图后再结束 Promise
-  })(),
-);
-
-ChaosPPT.onCapture(() => {
-  // 停止自己管理的动画循环，设置导出的静态状态
-});
-```
-
-Canvas/SVG 应放在显式 raster 控件内。仅等待页面加载或网络空闲，无法推断任意图表已经绘制完成。
+- **可编辑范围。** `--summary` 返回 `editability` 和 `pictures`。查看文字、形状、编组、原图和局部渲染数量。无需裁切、留边或效果处理的本地 PNG 和无 EXIF 的 JPEG 可直接嵌入，交付前留意原图元数据。
+- **转换记录。** 可编辑版的 `dist/conversion.json` 列出字体、图片处理原因、栅格化对象与解除的编组。DSL 和 JSON 项目的 `audit` 还记录对象数量、角度、共享名和动画时间。引擎会核对设计源和实测控件，发现缺失对象或时序不符时中止编译。
+- **放映效果。** 含动效的 PPTX 导出会生成 `dist/motion.json`。部分 WPS 版本会遗漏组内独立动画，默认导出会解除相关祖先组并记录在 `ungroupedForMotion`。给顶层组整体加动画可保留组。使用 `--keep-motion-groups` 时应在目标软件测试。
+- **文件完整性。** `verify` 检查源指纹、产物哈希、页序、尺寸、控件、媒体关系和原生动画等。浏览器预览和文件校验无法证明目标电脑的字体、换行及播放效果。
 
 ## 项目与输出目录
 
 ```text
 my-deck/
-  deck.json          页面、画布、字体、主题、母版与讲稿
-  design-spec.md     设计方向、配色和字体层级
-  theme.css          共享主题
-  slides/            页面 HTML
-  masters/           可选母版
-  assets/            本地字体、图像、脚本、媒体和数据
-  .chaosppt-preview/ render 生成的预览图与诊断记录
-  dist/              引擎生成的输出，不保存源文件
+  design.dsl           设计源。JSON 项目改用 design.json
+  assets/              自备的图片、参考图等素材
+  .chaosppt-preview/   render 生成的审阅结果
+  dist/                export 生成的成品与记录
+    deck.pptx          按所选格式生成
+    deck.pdf
+    slides/            浏览器静态 PNG
+    report.json        布局与资源诊断
+    build.json         引擎版本、源指纹和产物记录
+    conversion.json    可编辑 PPTX 的转换清单
+    editable/          编译 Scene 和图片资源
 ```
 
-```text
-dist/
-  deck.pptx
-  deck.pdf
-  slides/            参考 PNG；不是原生 PPTX 的渲染截图
-  report.json        布局/资源检查结果
-  build.json         源指纹与产物记录
-  conversion.json    可编辑模式的转换清单
-  editable/          可编辑模式的场景和图片资源
-  media/             使用媒体时的原文件与封面
+HTML 模板用 `deck.json` 管理页面、主题、字体、可选母版和讲稿。页面路径由清单指定，默认示例为 `controls.html` 和 `raster.html`。两个生成目录都由引擎管理，请将源文件放在目录之外。
+
+## 控件模型
+
+需要 HTML 时，在页面上声明 `data-pptx-layout="controls"`，为每个控件提供页面内唯一的 ID。以下示例把带局部强调和换行的文字保存在一个文本框里。
+
+```html
+<section class="slide" data-pptx-layout="controls">
+  <div data-pptx="text" data-pptx-id="note" style="font-size:36px;line-height:1.5">
+    先找<b>浅水边缘</b><br />再沿水线观察
+  </div>
+</section>
 ```
 
-`render` 仅替换 `.chaosppt-preview/`，单页预览也会保留已导出的 PDF/PPTX。`export` 成功后替换整个 `dist/`，失败时保留上一次导出。两种输出都要求已有目录带有引擎标记，且不能是符号链接。
+| HTML 标记 | 可编辑模式的输出 |
+| --- | --- |
+| `data-pptx="text"` | 一个富文本框，保留段落、内联样式与换行 |
+| `data-pptx="shape"` | 原生矩形、圆角矩形或椭圆 |
+| `data-pptx="image"` | 可替换的独立图片 |
+| `data-pptx="group"` | 原生编组，可嵌套。也可用 `data-pptx-group="card"` 同时声明组和 ID |
+| `data-pptx="media"` | 嵌入 MP4 或 GIF，另需 `data-pptx-media` |
+| `data-pptx="raster"` | 将 Canvas、SVG 或复杂效果局部渲染为按透明边界裁紧的图片 |
+
+未标记容器可用 Grid 或 Flex 布局，可见内容需独立声明。单行标签可用 `text-align: center; align-content: center; white-space: nowrap` 配合对称内边距。非法控件会报 `CONTROL_INVALID`。旧版未标记 HTML 仍可走推断路径，文字可能拆成多个片段。
+
+## MP4/GIF 与异步内容
+
+本地 MP4 需配 PNG 或 JPEG 封面。PDF 和 PNG 使用视频封面或 GIF 首帧。HTML 的自动播放、静音和循环设置不会自动映射到 PPTX。媒体优先放在页面顶层，部分客户端导入组内媒体时可能丢失播放或封面。
+
+异步取数和绘制应在脚本初始化时用 `ChaosPPT.waitUntil(promise)` 注册，在 `ChaosPPT.onCapture(callback)` 中停止自定义动画循环。详见[控件契约](skills/chaosppt/references/controls.md)和[引擎、媒体与异步示例](skills/chaosppt/references/engine.md)。
 
 ## 命令与检查
 
-| 命令      | 用途                                   |
-| --------- | -------------------------------------- |
-| `init`    | 创建空目录项目，`--source dsl|json|html`，默认 html   |
-| `dev`     | 本机预览、键盘翻页、保存后刷新         |
-| `inspect` | 页面运行、布局、资源与显式控件规范检查 |
-| `render`  | 生成 PNG 与诊断记录                    |
-| `export`  | 导出 PDF/PPTX 与参考 PNG               |
-| `verify`  | 对已生成产物进行结构和完整性验证       |
-
-### 一次预览与精简反馈
-
-- `scene PROJECT --json` 查看规范化设计。`render PROJECT --boards --json` 生成无字总览和参考图对照。
-- `render PROJECT --incremental --json` 一次生成预览、控件诊断和多页总览。打开 `.chaosppt-preview/index.html` 可离线筛选待审页、翻页、按原始像素放大。多页总览 `overview-*.png` 每张最多 24 页。
-- `--incremental` 隐含 `--summary`，仅用于全稿预览。上一次增量预览成功后，未变的本地静态显式控件页可复用。更改主题、共享资源、清单或分辨率会刷新全稿。脚本、媒体或远程内容应全量检查。更换系统字体后用 `render PROJECT --summary` 强制重新测量。正式编译始终全量执行。
-- `inspect`、`render`、`export` 支持 `--summary`。相同报错按控件与原因合并，保留受影响页及首例样式线索。预览及成功导出同时保存 `summary.json` 和 `report.json`。省略精简与增量参数可获得原有完整返回值。摘要预览额外检查显式控件，兼容导出仍可直接使用浏览器布局。
-- `review` 提示图注复述、反复出现的说明、小字、极短末行、同类标题与背景变体、连续相似的主体布局。判断基于显式控件、ID、尺寸及页面 `purpose`，不会识别图片内文字。三页及以上的完整稿件另提示无动画或全淡化。提示不自动改稿或阻断编译，按实际演示任务判断。
-
-- `--slides id1,id2` 仅用于 inspect/render，保持 manifest 页序；export 始终导出完整文稿
-- `verify` 优先检查正式导出，只有预览时检查预览。`verify --preview` 指定检查最近一次 render。
-- `TEXT_OVERLAP` 警告会给出两个显式文本控件的 ID 和交叠区域。确认是刻意叠字时，可给对应控件加 `data-allow-overlap`。这项检查只比较文本行，不检查图片遮挡。
-- 可编辑模式按浏览器实际使用的字体分别写入西文和东亚文字字体。目标电脑仍需安装相应字体。
-- `--scale 1..4` 控制截图分辨率，不改变逻辑布局
-- `--json` 输出机器可读结果；退出码 0 为成功、1 为检查/验证失败、2 为参数/配置/运行错误
-- inspect 检查显式声明；editable 导出阻止非法控件，compatible 不要求原生控件映射成立
-
-浏览器可能修复不规范 HTML、忽略无效 CSS，因此这里不是完整的 HTML/CSS 静态语法检查器。verify 检查页序、尺寸、哈希、原生对象、富文本、组坐标和媒体关系，也不等于视觉审稿或播放验收。
-
-## Skill 所需文件
-
-本仓库只分发 Skill 与运行、安装必需的文件，不包含开发计划、测试用例、测试素材或独立 Demo。
-
-```text
-skills/chaosppt/   Skill 指令、控件/设计/动画规范和启动入口
-src/              HTML 渲染、诊断、媒体与 PDF/PPTX 导出引擎
-assets/           预览播放器与运行样式
-templates/controls/  init 使用的默认显式控件模板、字体及许可证
-scripts/          Skill 安装器
-package*.json     运行依赖与锁文件
-```
-
-请在仓库外创建演示稿项目，例如快速开始中的 `../my-deck`。`references/` 是 Agent 完成设计与导出的使用规范，不是开发过程文档，需要随 Skill 保留。
-
-[引擎/API 参考](skills/chaosppt/references/engine.md) · [控件规范](skills/chaosppt/references/controls.md) · [动画规范](skills/chaosppt/references/motion.md) · [Changelog](CHANGELOG.md)
+- `node src/cli.js --help` 查看完整参数。`--json` 返回机器可读结果。退出码 0 表示成功，1 表示诊断或验证失败，2 表示参数、配置或运行错误。
+- `--slides id1,id2` 仅用于 `inspect` 和 `render`，按原页序处理。`--scale 1` 到 `--scale 4` 控制截图倍率，逻辑布局不变。
+- `TEXT_OVERLAP` 会列出相交的显式文本控件。它不会检查图片遮挡。HTML 中的刻意叠字可用 `data-allow-overlap` 标记。
+- 在仓库运行 `node scripts/check-design.mjs`，用临时项目检查双语法、居中、旋转、共享动画、编组、静态导出和预览隔离。更多验收记录见[改造记录](ROADMAP.zh-CN.md)。
 
 ## 能力边界
 
-- 尚无原生数据图表、Table、任意 SVG 路径、公式或 WordArt 控件；可以组合基础控件或显式 raster，但两者不等价
-- 可编辑 PPTX 不内嵌字体；HTML 加载了自定义字体，不代表接收端 Office 已安装该字体
-- 不保证任意 HTML/CSS 转译或跨软件像素一致；特殊字体、复杂效果和媒体需要实际目标软件检查
-- **媒体兼容性观察**：一次复杂 Demo 测试中，LibreOffice 导入编组内 MP4 失败，静态导出也未显示原生视频封面。推荐媒体先作为页级对象；必要时另放静态封面图片。该问题尚未在引擎层自动限制或根治，不能据此推断所有 PowerPoint/WPS 版本的行为
-- 声明式动画支持 Fade/Fly/Wipe 和原生 Morph；任意 CSS 动画、复杂路径、循环与媒体播放命令尚未映射。Morph 需目标软件支持，旧软件使用 Fade 兼容分支；PDF 为静态输出
-- 不提供自动拆分任意网页、拖拽编辑器或主题编辑 GUI；JSX/TypeScript/bare imports 需作者自行预编译
-- 默认导出阻止远程 HTTP/WebSocket；服务只监听本机并限制项目路径，但不构成恶意脚本沙箱。项目内不要存放凭据，不可信项目应额外隔离
+- 字体不会内嵌进可编辑 PPTX。目标电脑需要安装相应字体。尚无原生数据图表、表格、任意 SVG 路径、公式或 WordArt 控件。
+- 支持 Fade、Fly、Wipe 和对象级 Morph。图片、形状和文字框支持中心旋转。整组旋转、按字词平滑、复杂路径、任意 CSS 动画和媒体播放命令尚未映射。Morph 需要客户端支持。
+- 引擎不提供拖拽编辑器，JSX 和 TypeScript 需要自行预编译。渲染默认阻止远程 HTTP 和 WebSocket。服务只监听本机，项目脚本仍需信任，请勿在项目中存放凭据。
+- 依赖和本地素材就绪后可离线编译，无需模型 API Key。外部生图服务有各自的使用条件。
 
-导出阶段由本地代码完成，不需要模型 API Key；模型主要参与材料理解、设计、源码编写和根据报告修订。首次安装依赖需要网络，准备好本地素材与运行依赖后可离线导出。
-
-## 安装后验证与许可
-
-在仓库运行 `node scripts/check-design.mjs`，临时项目会自动检查双语法、居中、旋转、共享动画、编组、静态导出和预览隔离。安装后的 Skill 可按快速开始执行 `init → render --incremental → export → verify`。测试素材和内部验收报告不随包分发。
-
-可编辑导出的摘要包含 `editability` 控件统计与 `pictures` 原图、局部渲染数量。普通本地 PNG 和无 EXIF 的 JPEG 在无需裁切、留边或效果处理时优先嵌入原文件。原文件可能含元数据，交付前按需清理。逐页查阅 `dist/conversion.json`，其中 `pictures` 记录素材处理原因，双语法项目的 `audit` 记录对象数量、角度、共享名与动画时间。设计与实测不一致时，编译中止并保留已有成品。
-
-默认模板随附 [Noto Sans SC 字体的 OFL 许可](templates/controls/assets/OFL.txt)，分发字体时保留该文件。引擎依赖的许可由各依赖包提供。
-
-## 控件动画与跨页平滑过渡（v0.6）
-
-WPS 导入时会遗漏部分组内动画。导出可编辑 PPTX 原生动画时，引擎默认解除独立动画目标的上层编组，按原顺序保留子对象及无关编组。`dist/conversion.json` 的 `ungroupedForMotion` 列出解除的组 ID。若要保留这些组，使用 `--keep-motion-groups` 并在目标软件中确认播放。给顶层组整体加动画或使用 `--motion-mode static` 都会保留原有编组。
-
-```html
-<div
-  data-pptx-group="card"
-  data-pptx-motion='{"effect":"fly-in","direction":"left","durationMs":600,"trigger":"on-click"}'
->
-  <div data-pptx="text" data-pptx-id="title">整个编组一起进入</div>
-</div>
-```
-
-- `fade-in/out` → 网页透明度动画 / PPT 原生 Fade
-- `fly-in/out` → 网页平移 / PPT 原生 Fly
-- `reveal-in/out` → 网页裁切揭示/擦除 / PPT 原生 Wipe，适合条形与面板
-- `data-pptx-shared="key"` + 后一页 `transition:{"effect":"morph","durationMs":900}` → 网页共享元素过渡 / PPT 原生 Morph
-- 图片、形状、文字框可用独立 CSS 属性 `rotate: -15deg` 设置中心旋转，跨页可与位移和缩放同时进行。见[旋转平滑示例](skills/chaosppt/references/motion.md#旋转平滑)
-
-同一配置驱动双方的目标、方向、时长、延迟、点击顺序。编组是原子目标；不同时动画组及其后代。完整参数、限制与示例见 [动画契约](skills/chaosppt/references/motion.md)。
-
-```sh
-node src/cli.js dev ../my-deck --port 4176
-node src/cli.js export ../my-deck --pptx-mode editable --motion-mode native
-node src/cli.js verify ../my-deck
-# 明确静态化，制作兼容版对照
-node src/cli.js export ../my-deck --pptx-mode compatible --motion-mode static
-```
-
-PDF/PNG 保留作者静态布局，不隐藏尚未入场或已经离场的内容。`motion.json` 给出时序和对应关系；verify 检查真实 PPTX 时间线，而非只检查源标记。对支持的效果做到语义对应，不承诺不同播放器逐帧像素一致；PowerPoint/WPS 的实际播放仍应验收。
+默认 HTML 模板随附 [Noto Sans SC 字体的 OFL 许可](templates/controls/assets/OFL.txt)，分发字体时请保留该文件。引擎依赖的许可由各依赖包提供。
