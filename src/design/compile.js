@@ -99,7 +99,7 @@ function htmlFor(page, index, total) {
       "data-pptx-id": n.id, "data-pptx-shared": n.shared,
       "data-pptx-motion": n.motion ? JSON.stringify(n.motion) : undefined,
       "data-design-role": n.role,
-      "data-design-kind": n.kind,
+      "data-design-kind": n.kind, "data-design-plane":n.plane,
       "data-design-master": n.master,
     };
     let content = "";
@@ -145,7 +145,8 @@ function htmlFor(page, index, total) {
 
 export function compileDesign(source, filename, parsed = readDesign(source, filename)) {
   const { deck, fail } = parsed;
-  const refs = new Set(deck.slides.filter(s => s.ref).map(s => s.ref.toLowerCase()));
+  const refs = new Set(deck.slides.flatMap(s=>[s.ref,...(s.frames??[]).map(f=>f.file)])
+    .filter(Boolean).map(name=>name.toLowerCase()));
   const pages = new Map();
   for (const [index, slide] of deck.slides.entries()) {
     const key = "slides." + index;
@@ -258,6 +259,7 @@ export function describeDesign(design) {
       "", [page.slide.message, page.slide.variant, page.background, page.slide.transition?.effect]
         .filter(Boolean).join(" · "));
     if (page.slide.ref) assets.push({ slide:id, kind:"reference", file:page.slide.ref, previewOnly:true });
+    for (const frame of page.slide.frames??[]) assets.push({slide:id,...frame,previewOnly:true});
     for (const n of page.nodes) {
       if (n.file) assets.push({
         slide:id, id:n.id, kind:n.kind, file:n.file, source:n.source, status:n.status ?? "reuse",

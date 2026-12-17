@@ -100,6 +100,10 @@ const page = z.strictObject({
     focus:id.optional(),scale:px.default(1),move:z.tuple([z.number(),z.number()]).default([0,0]),
   }).optional(),
   ref: file.optional(), from: id.optional(),
+  fidelity:z.enum(["faithful","adapt","free"]).optional(),
+  frames:z.array(z.strictObject({file,step:z.number().int().min(0).max(256)})).max(30).optional(),
+  expect:z.array(z.strictObject({id,box:layer.shape.box.unwrap(),plane:style.shape.plane,
+    asset:file.optional(),step:z.number().int().min(0).max(256).optional()})).optional(),
   changes: z.record(id, layer.omit({ kind:true, id:true, parent:true }).extend({
     move: z.tuple([z.number(),z.number()]), scale: z.number().positive(), follow: id,
   }).partial().nullable()).optional(),

@@ -1,3 +1,4 @@
+import {composition,visualAdvice} from "./visual-review.js";
 // Design hints never change diagnostic status. Keep measurements in the local report.
 function groups(items, key) {
   const map = new Map();
@@ -35,6 +36,7 @@ export function pageReview(scene, slide, index, design) {
     [type, ...[b.x / width, (b.y - top) / height, b.width / width, b.height / height]
       .map(v => Math.round(v * 10))].join(",")).sort().join("|");
   return {
+    visual:composition(scene,design),
     id: slide.id, index, purpose: slide.purpose,
     variant: design?.variant, compare: design?.compare,
     pictures: scene.nodes.filter(n=>n.picture).flatMap(n=>{
@@ -125,7 +127,12 @@ function reviewDeck(slides, summary) {
     if (limited.length) advice.push({code:"LIMITED_STYLE_COVERAGE", checks:limited,
       slides:slides.map(s=>s.slideId)});
   }
-  return advice;
+  const drift=advice.filter(n=>["TITLE_VARIANT","ROLE_VARIANT","BACKGROUND_VARIANT"].includes(n.code));
+  if (drift.length>1) {
+    const affected=[...new Set(drift.flatMap(n=>n.slides))].filter(id=>drift.filter(n=>n.slides.includes(id)).length>=2);
+    if(affected.length) advice.push({code:"STYLE_DRIFT",slides:affected});
+  }
+  return [...advice,...visualAdvice(rows,summary.partial)];
 }
 
 function motionReview(plans, summary) {
@@ -188,6 +195,10 @@ export function compactReport(report, conversion = []) {
     }),
   };
   summary.review = reviewDeck(slides, summary);
+  if(report.comparisons?.length) {
+    summary.comparisons="comparisons.json";
+    summary.review.push(...report.comparisons.flatMap(c=>c.hints));
+  }
   const plans = slides.map(s => s.motion).filter(Boolean);
   if (plans.length) {
     const active = report.motionMode === "static" ? [] : plans;

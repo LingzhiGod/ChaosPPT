@@ -35,7 +35,7 @@ function fields(args, camera=false) {
     else if (key==="edges") out[key]=v.split(",").map(edge=>edge.split("-"));
     else if ((key==="points"||key==="track") && v.includes("|")) out[key]=v.split("|").map(pair=>pair.split(",").map(Number));
     else if (["weights","offset","box", "focus", "move", "skip"].includes(key)) out[key] = v.split(",").map(n => number.test(n) ? Number(n) : NaN);
-    else if (["depth","startAngle","bevel","opacity","end","width","diameter","intervalMs","clickEvery","rows", "cols", "staggerMs", "scale", "gap", "rotate", "size", "weight", "line", "radius", "durationMs", "delayMs", "order"].includes(key))
+    else if (["step","depth","startAngle","bevel","opacity","end","width","diameter","intervalMs","clickEvery","rows", "cols", "staggerMs", "scale", "gap", "rotate", "size", "weight", "line", "radius", "durationMs", "delayMs", "order"].includes(key))
       out[key] = Number(v);
     else if (key === "visible") out[key] = v === "true" ? true : v === "false" ? false : v;
     else out[key] = v;
@@ -111,6 +111,10 @@ export function parseDSL(source) {
       } else if (!current) throw Error("Declare a page or master first");
       else if (op === "end") {
         if (!stack.pop()) throw Error("Unexpected end");
+      } else if (op==="expect"||op==="frame") {
+        if(!current.id) throw Error(op+" requires a page");
+        if(op==="frame") (current.frames??=[]).push({file:take(),...fields(args.splice(0))});
+        else (current.expect??=[]).push({id:take(),box:Array.from({length:4},()=>Number(take())),...fields(args.splice(0))});
       } else if (op==="camera") {
         if (!current.id || current.camera) throw Error("Expected one camera per page");
         current.camera=fields(args.splice(0),true);
