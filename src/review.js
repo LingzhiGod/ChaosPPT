@@ -19,10 +19,12 @@ export function pageReview(scene, slide, index, design) {
   if (!scene) return null;
   const { width, height } = scene.size;
   const texts = scene.nodes.filter(n => n.type === "richtext");
-  const title = texts.find(n => /^(title|page-title|h1)$/i.test(n.role || n.controlId)) ||
+  const titleRole = /^(title|page-title|h1)$/i;
+  const title = texts.find(n => titleRole.test(n.role)) ||
+    texts.find(n => titleRole.test(n.controlId) || /(?:Title|[-_]title)$/.test(n.controlId)) ||
     texts.find(n => slide.title && normalize(n.text) === normalize(slide.title));
   const notes = texts.filter(n => n !== title &&
-    (/caption|footer|footnote|source|credit|注释|图注|来源/i.test(n.role || n.controlId) ||
+    (/caption|footer|footnote|source|credit|注释|图注|来源/i.test([n.role,n.controlId].join(" ")) ||
       (n.bounds.y >= height * .78 && n.style.fontSize < height * .026 &&
        !/^\d+$/.test(n.text.trim()))));
   const body = scene.nodes.filter(n => !n.master && n !== title && !notes.includes(n) &&
@@ -59,7 +61,7 @@ export function pageReview(scene, slide, index, design) {
   };
 }
 
-function reviewDeck(slides) {
+function reviewDeck(slides, summary) {
   const rows = slides.map(s => s.review).filter(Boolean);
   const notes = rows.flatMap(r => r.notes.map(n => ({ ...n, id: r.id })));
   const ids = group => [...new Set(group.map(r => r.id))];
@@ -89,24 +91,66 @@ function reviewDeck(slides) {
       add("REPEATED_LAYOUT", run);
     i = j;
   }
-  for (const variant of groups(rows, r=>r.variant)) {
+  const variants = groups(rows, r=>r.variant);
+  const coverage = {
+    measured:rows.length, variants:variants.length,
+    titles:rows.filter(r=>r.heading).length, headingCompared:0, backgroundCompared:0,
+    roleCompared:0,
+  };
+  const rolePages = new Set();
+  for (const variant of variants) {
     for (const key of ["heading", "background"]) {
-    const candidates = variant.filter(r => r[key]);
-    const [common, ...rest] = groups(candidates, r => r[key]).sort((a, b) => b.length - a.length);
-    if (candidates.length < 4 || common.length <= candidates.length / 2) continue;
-    for (const g of rest)
-      add(key === "heading" ? "TITLE_VARIANT" : "BACKGROUND_VARIANT", g,
-        { common: common[0][key], observed: g[0][key] });
+      const candidates = variant.filter(r => r[key]);
+      const [common, ...rest] = groups(candidates, r => r[key]).sort((a, b) => b.length - a.length);
+      if (candidates.length < 4 || common.length <= candidates.length / 2) continue;
+      coverage[key+"Compared"] += candidates.length;
+      for (const g of rest)
+        add(key === "heading" ? "TITLE_VARIANT" : "BACKGROUND_VARIANT", g,
+          { common: common[0][key], observed: g[0][key] });
     }
     const roles = variant.flatMap(r => r.roles.map(n => ({...n,id:r.id})));
     for (const items of groups(roles, r=>r.role)) {
       const [base,...rest] = groups(items,r=>r.style).sort((a,b)=>b.length-a.length);
       if (ids(items).length < 3 || base.length <= items.length/2) continue;
+      for (const item of items) rolePages.add(item.id);
       for (const g of rest)
         add("ROLE_VARIANT",g,{role:g[0].role,common:base[0].style,observed:g[0].style});
     }
   }
+  coverage.roleCompared = rolePages.size;
+  if (!summary.partial && slides.length >= 4) {
+    summary.reviewCoverage = coverage;
+    const limited = ["heading","background","role"].filter(k =>
+      coverage[k+"Compared"] < slides.length/2);
+    if (limited.length) advice.push({code:"LIMITED_STYLE_COVERAGE", checks:limited,
+      slides:slides.map(s=>s.slideId)});
+  }
   return advice;
+}
+
+function motionReview(plans, summary) {
+  const rows = plans.filter(Boolean).map(p=>({
+    id:p.slideId, events:p.events,
+    pattern:JSON.stringify(p.events.map(e=>[e.effect,e.direction,e.trigger])),
+  }));
+  const events = rows.flatMap(r=>r.events);
+  const families = groups(events,e=>e.effect.split("-")[0]).sort((a,b)=>b.length-a.length);
+  summary.motion.distribution = Object.fromEntries(families.map(g=>[g[0].effect.split("-")[0],g.length]));
+  const dominant = families[0];
+  if (events.length >= 10 && dominant.length >= .8*events.length && !summary.motion.review) {
+    const family = dominant[0].effect.split("-")[0];
+    const affected = rows.filter(p=>p.events.some(e=>e.effect.startsWith(family+"-")));
+    if (affected.length >= 3) summary.review.push({
+      code:"DOMINANT_MOTION",family,count:dominant.length,total:events.length,slides:affected.map(p=>p.id),
+    });
+  }
+  for (let i=0;i<rows.length;) {
+    let j=i+1;
+    while (j<rows.length && rows[j].pattern===rows[i].pattern) j++;
+    if (j-i>=3 && rows[i].events.length>=2)
+      summary.review.push({code:"REPEATED_MOTION",slides:rows.slice(i,j).map(p=>p.id)});
+    i=j;
+  }
 }
 
 export function compactReport(report, conversion = []) {
@@ -122,8 +166,8 @@ export function compactReport(report, conversion = []) {
       return { severity, code, elementId, otherElementId, message,
         slides: [...new Set(g.map(i => i.slideId))], firstBounds: bounds, firstStyles: styles };
     }),
-    review: reviewDeck(slides),
   };
+  summary.review = reviewDeck(slides, summary);
   const plans = slides.map(s => s.motion).filter(Boolean);
   if (plans.length) {
     const active = report.motionMode === "static" ? [] : plans;
@@ -137,6 +181,8 @@ export function compactReport(report, conversion = []) {
     if (slides.length >= 3 && !partial && report.motionMode !== "static" &&
         effects.every(e => e.startsWith("fade")) && transitions.every(t => t === "fade"))
       summary.motion.review = effects.length || transitions.length ? "FADE_ONLY" : "NO_MOTION";
+    if (!partial && report.motionMode !== "static" && plans.length===slides.length)
+      motionReview(active,summary);
   }
   if (report.artifacts?.some(file => file.endsWith(".pptx"))) {
     summary.pptxMode = report.pptxMode;

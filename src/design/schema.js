@@ -17,7 +17,7 @@ const layer = z.strictObject({
   ...style.shape,
   kind: z.enum(["text", "shape", "image", "artwork", "photo", "group"]),
   id: id.optional(), box: z.tuple([z.number(), z.number(), px, px]).optional(),
-  parent: id.optional(), role: id.optional(), asset: file.optional(),
+  parent: id.optional(), role: id.optional(), style: id.optional(), asset: file.optional(),
   text: z.string().min(1).optional(), unit: z.enum(["phrase","word","character"]).optional(),
   rotate: z.number().optional(), shared: id.optional(),
   fit: z.enum(["contain","cover","fill"]).optional(),

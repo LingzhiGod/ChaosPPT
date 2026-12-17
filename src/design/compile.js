@@ -176,7 +176,10 @@ export function compileDesign(source, filename) {
     const fixed = new Map();
     if (master) add(deck.masters[master], "masters."+master, fixed);
     const nodes = [...fixed.values(), ...definitions.values()].map(item => {
-      const n = { ...(Object.hasOwn(deck.styles,item.role) ? deck.styles[item.role] : {}), ...item };
+      const style = item.style ?? item.role;
+      if (item.style && !Object.hasOwn(deck.styles,item.style))
+        fail(item.path,"Unknown style " + item.style);
+      const n = { ...(style && Object.hasOwn(deck.styles,style) ? deck.styles[style] : {}), ...item };
       if (fixed.has(n.id)) n.master = master;
       if (pictures.has(n.kind)) {
         const asset = n.asset ?? n.id;
