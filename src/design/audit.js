@@ -56,7 +56,7 @@ export function auditScene(design, scene, mode) {
         inspect(n.id,item.children);
         continue;
       }
-      const type = n.file ? "image" : n.kind==="text" ? "richtext" : "shape";
+      const type = n.file || n.paint?.mode==="local-image" ? "image" : n.kind==="text" ? "richtext" : "shape";
       test(item.type === type,"expected " + type + ", got " + item.type);
       if (type==="richtext") {
         const label = n.text.replaceAll("{{page}}",String(index+1))

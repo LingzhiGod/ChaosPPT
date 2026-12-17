@@ -217,6 +217,11 @@ export function compactReport(report, conversion = []) {
     const pictures = conversion.flatMap(s => s.pictures || []);
     const originals = pictures.filter(p => p.reason === "original-picture").length;
     summary.pictures = { originals, rendered:pictures.length-originals };
+    const effects=conversion.flatMap(s=>(s.visualEffects||[]).map(e=>({...e,slide:s.slideId})));
+    if(effects.length) summary.visualEffects={
+      native:effects.filter(e=>e.mode==="native").length,
+      localImages:effects.filter(e=>e.mode==="local-image").map(e=>[e.slide,e.id,e.effects]),
+    };
     summary.fonts = [...new Set(conversion.flatMap(s => s.fontRequirements))];
     summary.rasters = conversion.flatMap(s => s.fallbacks.map(n =>
       [s.slideId, n.sourceId || n.objectName, n.reason]));

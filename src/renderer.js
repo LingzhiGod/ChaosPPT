@@ -182,7 +182,8 @@ export async function visitSlides(
             );
             report = await page.evaluate(inspectDOM, summary);
             if (validateControls || summary) {
-              controls = await page.evaluate(extractControls);
+              const specs = project.design?.pages.get(slide.id).nodes;
+              controls = await page.evaluate(extractControls,specs?.filter(n=>n.paint).map(n=>[n.id,n.paint]));
               if (summary) report.review = pageReview(controls?.scene, slide, d.slides.indexOf(slide),
                 project.design?.pages.get(slide.id).slide);
             }

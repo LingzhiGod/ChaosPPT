@@ -1,5 +1,7 @@
 // Strict declarative authoring. Serialized into Chromium; keep helpers local.
-export function extractControls() {
+export function extractControls(specs) {
+  const visuals=new Map(specs);
+  const paint=e=>visuals.get(e.dataset.pptxId);
   const root = document.querySelector(".slide");
   if (
     !root ||
@@ -70,7 +72,7 @@ export function extractControls() {
     if (s.mixBlendMode !== "normal" || s.backdropFilter !== "none")
       err(e, "Backdrop-dependent effects cannot be isolated as a control");
     if (
-      !raster &&
+      !raster && !paint(e) &&
       (s.filter !== "none" ||
         s.boxShadow !== "none" ||
         s.textShadow !== "none" ||
@@ -108,7 +110,7 @@ export function extractControls() {
       );
   }
   function surface(e, s) {
-    if (s.backgroundImage !== "none")
+    if (s.backgroundImage !== "none" && !paint(e)?.props.gradient)
       err(e, "Gradients/images need an explicit raster control");
     if (s.backgroundClip !== "border-box")
       err(e, "Use border-box background clipping or raster");
@@ -435,6 +437,7 @@ export function extractControls() {
           : `control-${id}`;
       const base = {
         objectName,
+        ...(paint(e)?{paint:paint(e)}:{}),
         controlId: id,
         sourceId: id,
         domId: e.dataset.chaospptExportId,
@@ -470,7 +473,10 @@ export function extractControls() {
             e,
             "Shape controls cannot contain text/children; use a text control with fill or a group",
           );
-        nodes.push({ ...base, type: "shape", ...surface(e, s) });
+        const appearance=surface(e,s);
+        if (appearance.line && base.paint?.props.gradient)
+          appearance.line.alpha*=base.paint.props.opacity??1;
+        nodes.push({ ...base, type: "shape", ...appearance });
         return;
       }
       if (kind === "media") {
@@ -484,10 +490,10 @@ export function extractControls() {
           );
         return;
       }
-      if (kind === "image" && e.tagName !== "IMG")
+      if (kind === "image" && !paint(e) && e.tagName !== "IMG")
         err(e, "Image controls must use <img>; use raster for arbitrary HTML");
       if (
-        kind === "image" &&
+        kind === "image" && !paint(e) &&
         (s.backgroundImage !== "none" ||
           parseFloat(s.borderTopLeftRadius) ||
           parseFloat(s.borderTopWidth))
@@ -538,6 +544,7 @@ export function extractControls() {
           else if (Math.max(l,t,63-r,63-b)>=8) picture.clearMargin = true;
         }
       }
+      if (paint(e)?.mode==="local-image") picture={...picture,reason:"visual-layer"};
       nodes.push({
         ...base,
         ...(picture ? {picture} : {}),

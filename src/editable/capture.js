@@ -226,6 +226,10 @@ export async function captureEditableScene(page, media, temp, slideId, motion, k
     controls: scene.controls || [],
     ungroupedForMotion,
     counts,
+    visualEffects:scene.nodes.filter(n=>n.paint).map(n=>({
+      id:n.controlId,mode:n.paint.mode,effects:Object.keys(n.paint.props),
+      ...(n.paint.mode==="local-image"?{reason:"Isolated visual layer rendered to PNG"}:{}),
+    })),
     pictures: scene.nodes.filter(n=>n.type==="image").map(n=>({
       id:n.controlId ?? n.objectName, reason:n.reason, source:n.picture?.source,
       width:n.picture?.width, height:n.picture?.height, enlargement:n.picture?.enlargement,

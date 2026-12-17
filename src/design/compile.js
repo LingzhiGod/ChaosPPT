@@ -1,3 +1,4 @@
+import {planPaint,urlPath} from "./paint.js";
 import {positionGeometry} from "./geometry.js";
 import { readDesign } from "./schema.js";
 import { assignActions, expandLayer } from "./repeat.js";
@@ -95,9 +96,9 @@ function htmlFor(page, index, total) {
       width: w+"px", height: h+"px", "max-width": "none",
     };
     if (n.rotate) style.rotate = n.rotate+"deg";
-    const image = pictures.has(n.kind);
+    const image = pictures.has(n.kind) && !n.slice && !n.region;
     const attrs = {
-      "data-pptx": image ? "image" : n.kind,
+      "data-pptx": image || n.paint?.mode==="local-image" ? "image" : n.kind,
       "data-pptx-id": n.id, "data-pptx-shared": n.shared,
       "data-pptx-motion": n.motion ? JSON.stringify(n.motion) : undefined,
       "data-design-role": n.role,
@@ -133,13 +134,16 @@ function htmlFor(page, index, total) {
         }
       }
     }
+    Object.assign(style,n.css);
     attrs.style = Object.entries(style).map(([k,v])=>k+":"+v).join(";");
     const props = Object.entries(attrs).filter(([,v])=>v!==undefined)
       .map(([k,v])=>k+'="'+escape(v)+'"').join(" ");
     return image ? "<img "+props+">" : "<div "+props+">"+content+"</div>";
   }
+  const preloads=[...new Set(page.nodes.flatMap(n=>n.resources||[]))].map(file=>
+    '<img src="'+urlPath(file)+'" hidden alt="">').join("");
   return '<!doctype html><section class="slide" data-pptx-layout="controls" style="padding:0;background:' +
-    page.background + '">' + (page.children.get(undefined) || []).map(n => draw(n)).join("") + "</section>";
+    page.background + '">' + (page.children.get(undefined) || []).map(n => draw(n)).join("") + "</section>"+preloads;
 }
 
 export function compileDesign(source, filename, parsed = readDesign(source, filename)) {
@@ -202,7 +206,7 @@ export function compileDesign(source, filename, parsed = readDesign(source, file
         fail(n.path,"Image options require photo, image or artwork");
       }
       if (["text","artwork"].includes(n.kind) && !n.text) fail(n.path, "Missing text for " + n.id);
-      if (n.kind === "shape" && !n.fill) fail(n.path,"Shape requires a fill");
+      if (n.kind === "shape" && !n.fill && !n.gradient && !n.texture && !n.stroke) fail(n.path,"Shape requires a fill");
       if (n.kind === "group" && (n.rotate || n.fill || n.radius))
         fail(n.path,"Rotate and paint individual controls within the group");
       if (n.kind !== "group" && n.flow) fail(n.path,"Only groups support flow");
@@ -214,6 +218,11 @@ export function compileDesign(source, filename, parsed = readDesign(source, file
     // Relative edits always use design coordinates, independent of camera.
     const world = slide.camera ? {byId:new Map(nodes.map(n=>[n.id,{box:[...n.box]}]))} : null;
     positionGeometry(tree,slide.camera,deck.size,fail);
+    for(const n of nodes) {
+      planPaint(n,deck,fail);
+      for(const file of n.resources||[]) if(refs.has(file.toLowerCase()))
+        fail(n.path,"Preview reference cannot be a final asset");
+    }
     assignActions(slide,tree,key,fail);
     const page = { ...tree, world, nodes, definitions, master, slide,
       background: slide.background ?? previous?.background ?? deck.background };

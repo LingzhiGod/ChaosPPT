@@ -43,7 +43,10 @@ export async function projectFingerprint(root, files, { project, boards = false,
       const deps = new Set([file,...(design.inputs?.keys() ?? [])]);
       for (const page of design.pages.values()) {
         if (boards && page.slide.ref) deps.add(page.slide.ref);
-        for (const node of page.nodes) if (node.file) deps.add(node.file);
+        for (const node of page.nodes) {
+          if (node.file) deps.add(node.file);
+          for (const file of node.resources||[]) deps.add(file);
+        }
       }
       hash.update("design-v1");
       for (const name of [...deps].sort()) {

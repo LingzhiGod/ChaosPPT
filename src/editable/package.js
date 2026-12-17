@@ -45,6 +45,45 @@ function xml(doc, name, attrs = {}, children = []) {
   for (const c of children) e.appendChild(c);
   return e;
 }
+function paintShape(doc,object,node) {
+  const {props:p,commands}=node.paint;
+  const sp=object.getElementsByTagName("p:spPr")[0];
+  const tag=(key,attrs={},children=[])=>xml(doc,"a:"+key,attrs,children);
+  const rgb=(hex,alpha=1)=>tag("srgbClr",{val:(hex.length===4?
+    [...hex.slice(1)].map(c=>c+c).join(""):hex.slice(1)).toUpperCase()},
+    [tag("alpha",{val:Math.round(alpha*100000)})]);
+  const angle=degrees=>Math.round(((degrees%360)+360)%360*60000)%21600000;
+  if(commands) {
+    const scale=n=>Math.round(n*9525);
+    const path=tag("path",{w:scale(node.bounds.width),h:scale(node.bounds.height)},
+      commands.map(([op,...coords])=>{
+        const pts=[];
+        for(let i=0;i<coords.length;i+=2)
+          pts.push(tag("pt",{x:scale(coords[i]),y:scale(coords[i+1])}));
+        return tag(({M:"moveTo",L:"lnTo",Q:"quadBezTo",C:"cubicBezTo",Z:"close"})[op],{},pts);
+      }));
+    sp.replaceChild(tag("custGeom",{},[tag("avLst"),tag("gdLst"),tag("ahLst"),
+      tag("cxnLst"),tag("rect",{l:"l",t:"t",r:"r",b:"b"}),tag("pathLst",{},[path])]),
+      sp.getElementsByTagName("a:prstGeom")[0]);
+  }
+  if (p.gradient) {
+    const [deg,a,b]=p.gradient;
+    const fill=tag("gradFill",{rotWithShape:1},[
+      tag("gsLst",{},[tag("gs",{pos:0},[rgb(a,p.opacity)]),tag("gs",{pos:100000},[rgb(b,p.opacity)])]),
+      tag("lin",{ang:angle(deg-90),scaled:0})]);
+    const old=[...sp.childNodes].find(e=>["a:solidFill","a:noFill"].includes(e.nodeName));
+    if(old) sp.replaceChild(fill,old);
+    else sp.insertBefore(fill,sp.getElementsByTagName("a:ln")[0]??null);
+  }
+  const effects=[];
+  if(p.glow) effects.push(tag("glow",{rad:Math.round(p.glow[0]*9525)},[rgb(p.glow[1],p.glow[2])]));
+  for(const [key,name] of [["innerShadow","innerShdw"],["shadow","outerShdw"]]) if(p[key]){
+    const [x,y,r,c,a]=p[key];
+    effects.push(tag(name,{blurRad:Math.round(r*9525),dist:Math.round(Math.hypot(x,y)*9525),
+      dir:angle(Math.atan2(y,x)*180/Math.PI),...(key==="shadow"?{algn:"ctr",rotWithShape:1}:{})},[rgb(c,a)]));
+  }
+  if(effects.length) sp.appendChild(tag("effectLst",{},effects));
+}
 function runProperties(doc, tag, s) {
   const e = xml(doc, tag, {
     lang: "zh-CN",
@@ -75,6 +114,8 @@ function assembleControls(doc, tree, objects, scene, next) {
       o,
     ]),
   );
+  for (const n of scene.nodes) if(n.type==="shape"&&n.paint?.mode==="native")
+    paintShape(doc,names.get(n.objectName),n);
   for (const n of scene.nodes.filter((n) => n.type === "richtext")) {
     const object = names.get(n.objectName),
       body = object.getElementsByTagName("p:txBody")[0];

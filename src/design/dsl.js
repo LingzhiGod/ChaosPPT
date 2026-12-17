@@ -26,12 +26,15 @@ function fields(args, camera=false) {
     const key = token.slice(0, at), v = token.slice(at + 1);
     if (!/^[a-zA-Z]\w*$/.test(key) || Object.hasOwn(out, key))
       throw Error("Invalid or duplicate key " + key);
-    if (camera && key==="focus") out[key]=v;
+    if (key==="polygon") out[key]=v.split("|").map(pair=>pair.split(",").map(Number));
+    else if (["stroke","gradient","shadow","innerShadow","glow","corners","region","slice"].includes(key))
+      out[key]=v.split(",").map(t=>number.test(t)?Number(t):t);
+    else if (camera && key==="focus") out[key]=v;
     else if (key==="nodes") out[key]=v.split(",");
     else if (key==="edges") out[key]=v.split(",").map(edge=>edge.split("-"));
     else if (key==="points" && v.includes("|")) out[key]=v.split("|").map(pair=>pair.split(",").map(Number));
     else if (["box", "focus", "move", "skip"].includes(key)) out[key] = v.split(",").map(n => number.test(n) ? Number(n) : NaN);
-    else if (["end","width","diameter","intervalMs","clickEvery","rows", "cols", "staggerMs", "scale", "gap", "rotate", "size", "weight", "line", "radius", "durationMs", "delayMs", "order"].includes(key))
+    else if (["bevel","opacity","end","width","diameter","intervalMs","clickEvery","rows", "cols", "staggerMs", "scale", "gap", "rotate", "size", "weight", "line", "radius", "durationMs", "delayMs", "order"].includes(key))
       out[key] = Number(v);
     else if (key === "visible") out[key] = v === "true" ? true : v === "false" ? false : v;
     else out[key] = v;

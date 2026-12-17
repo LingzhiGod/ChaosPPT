@@ -30,7 +30,7 @@ export async function offlineDeck(project, temp, images, isStatic) {
       continue;
     }
     const page=design.pages.get(image.id);
-    for(const {file} of page.nodes) {
+    for(const file of page.nodes.flatMap(n=>[n.file,...(n.resources||[])])) {
       if(!file || files.has(file)) continue;
       const type=types[path.extname(file).toLowerCase()];
       if(!type) throw Error("Unsupported offline image: "+file);
@@ -39,6 +39,8 @@ export async function offlineDeck(project, temp, images, isStatic) {
     }
     // Only compiler-owned image tags are rewritten. Text was HTML-escaped.
     slides.push(page.html.replace(/^<!doctype html>/i,"")
+      .replace(/style="[^"]+"/g,style=>style.replace(/url\(([^)]+)\)/g,(_,src)=>
+        "url(asset:"+files.get(decodeURIComponent(src))+")"))
       .replace(/<img ([^>]*?)src="([^"]+)"/g,(_,attrs,src)=>{
         const index=files.get(decodeURIComponent(src));
         if(index===undefined) throw Error("Missing offline image "+src);

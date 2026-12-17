@@ -325,7 +325,9 @@ async function show(i, { animate = true, reload = false } = {}) {
     });
     if (bundle) {
       const body = bundle.slides[target].replace(/<img src="asset:(\d+)"/g,
-        (_, i) => '<img src="' + bundle.assets[i] + '"');
+        (_, i) => '<img src="' + bundle.assets[i] + '"')
+        .replace(/style="[^"]+"/g,s=>s.replace(/url\(asset:(\d+)\)/g,
+          (_,i)=>"url("+bundle.assets[i]+")"));
       const config = JSON.stringify({fonts:[],size:deck.size,slide:s,seed:deck.render.seed})
         .replaceAll("<","\\u003c");
       next.srcdoc = '<!doctype html><meta charset="utf-8"><script>window.__CHAOSPPT_CONFIG__=' +

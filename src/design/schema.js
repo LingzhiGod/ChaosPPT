@@ -8,7 +8,18 @@ const file = z.string().min(1).refine(s => !/[:\\?#\0]/.test(s) &&
   s.split("/").every(part => part && !part.startsWith(".") && !["node_modules", "dist"].includes(part)),
   "Expected a local asset path");
 const px = z.number().positive().max(32768);
+const fraction=z.number().min(0).max(1);
+const corners=z.array(z.number().min(0).max(32768)).length(4);
+const shade=z.tuple([z.number(),z.number(),px,color,fraction]);
 const style = z.strictObject({
+  opacity:fraction,stroke:z.tuple([px,color]),gradient:z.tuple([z.number(),color,color]),
+  shadow:shade,innerShadow:shade,glow:z.tuple([px,color,fraction]),
+  polygon:z.array(z.tuple([z.number(),z.number()])).min(3).max(512),
+  curve:z.string().max(16384),corners,
+  texture:file,mask:file,clip:z.enum(["ellipse","diamond"]),bevel:px,
+  blend:z.enum(["multiply","screen","overlay","darken","lighten","soft-light"]),
+  slice:corners,region:z.tuple([fraction,fraction,fraction,fraction]),
+  plane:z.enum(["background","middle","foreground"]),
   font: z.string().regex(/^[\p{L}\p{N} _-]+$/u), size: px, weight: z.number().int().min(1).max(1000),
   line: z.number().positive().max(10), color, fill: color,
   align: z.enum(["left", "center", "right"]), valign: z.enum(["top", "center"]), radius: z.number().nonnegative(),

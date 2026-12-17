@@ -247,9 +247,11 @@ export async function verifyEditableSlide({
     } else if (n.type === "shape") {
       check(
         o.nodeName === "p:sp" &&
-          first(o, "a:prstGeom")?.getAttribute("prst") === n.geometry,
+          (n.paint?.commands ? !!first(o,"a:custGeom") : first(o, "a:prstGeom")?.getAttribute("prst") === n.geometry),
         "native shape geometry",
       );
+      for(const [key,tag] of Object.entries({gradient:"gradFill",shadow:"outerShdw",innerShadow:"innerShdw",glow:"glow",stroke:"ln"}))
+        if(n.paint?.props[key]) check(!!first(o,"a:"+tag),"native "+key);
     } else if (["image", "fallback"].includes(n.type)) {
       check(o.nodeName === "p:pic", "native picture object");
       const bytes = await readFile(await safeFile(directory, n.asset.file));
