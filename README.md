@@ -4,7 +4,7 @@
 
 ChaosPPT 包含一个给 Agent 用的设计 Skill 和一套可独立运行的本地引擎。Agent 决定讲什么、画面如何构成、观众该跟随哪个变化。引擎负责计算布局、生成预览、检查问题，并把文字、形状、图片、编组和动画写入 PPTX。
 
-**v0.7.0 · preview** · Node.js 20+ · Playwright · 预览与编译无需启动 PowerPoint 或 WPS
+**v0.7.1 · preview** · Node.js 20+ · Playwright · 预览与编译无需启动 PowerPoint 或 WPS
 
 [安装 Skill](#安装-skill) · [快速开始](#快速开始) · [两页动效示例](#两页动效示例) · [预览与改稿](#预览与改稿) · [导出模式](#导出模式) · [更新日志](CHANGELOG.md)
 
@@ -16,6 +16,13 @@ ChaosPPT 包含一个给 Agent 用的设计 Skill 和一套可独立运行的本
 2. 翻新时用 `node src/cli.js study original.pptx --out ../study --json` 提取原稿对象与图片。输出目录需要尚未创建。参考[原稿分析](skills/chaosppt/references/redesign.md)和[分层重建](skills/chaosppt/references/visual-reconstruction.md)选择保留项。
 3. 用[参数组件与空间布局](skills/chaosppt/references/components.md)复用内容和动画。用[图形与素材属性](skills/chaosppt/references/paint.md)表达渐变、贝塞尔轮廓、光影、纹理、图集和九宫格拉伸。
 4. 用 `render ../my-deck --boards --json` 对比参考、实渲、隐藏文字的构图和点击状态。[视觉审阅](skills/chaosppt/references/visual-review.md)提供可量化提示，审美和内容取舍由设计者判断。
+
+### 0.7.1 的翻新与录课工作流
+
+- **先试难页。** 对创作与翻新任务，用同一段内容比较两种构图，先验证核心关系与动作。已有指定方案和局部修改可选 `fixed`。参见[代表页审阅](skills/chaosppt/references/design-workflow.md)。
+- **按页读原稿。** `study` 输出 `index.html` 素材索引、`index.json` 和 `pages/sN.json`。可定位表格、图表缓存、讲稿、SVG 与备用位图、源图裁切。缺失的图表缓存会标明，不会联网读取工作簿。
+- **看实图再扩稿。** `render --boards` 输出 `art-review.html`，显示候选图、实渲、隐字图和参考覆盖。`direction.pending` 列出缺失的材料。阅读路径近似、文字与细线集中、单拍揭示和字幕占位均为提示。旧工程可继续编译。
+- **按讲稿试播。** 动态导出附 `cues.md`，`verify` 对照源文件核验新导出 PPTX 的讲稿。离线 `deck.html` 按 C 隐藏控件，Esc 恢复，方向键推进。也可在地址末尾添加 `?clean=1`。视口和幻灯片比例一致时铺满画面。
 
 **迁移提示**　DSL 和 JSON 导出 PPTX 默认使用 editable。若旧流程依赖整页图片，请显式传 `--pptx-mode compatible`。自定义 HTML 项目沿用原默认值。原生光影可能与浏览器有差异。`visualEffects.approximations` 列出近似转换，`localImages` 列出单独栅格化的效果层。
 
