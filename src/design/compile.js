@@ -97,7 +97,9 @@ function htmlFor(page, index, total) {
     };
     let content = "";
     if (image) {
-      attrs.src = n.file;
+      // Design paths are filenames. Keep literal percent signs and spaces
+      // distinct from URL escapes, including in reference-only filenames.
+      attrs.src = n.file.split("/").map(encodeURIComponent).join("/");
       if (n.visible) attrs["data-trim-alpha"] = "true";
       attrs.alt = n.text || n.id;
       style["object-fit"] = n.fit ?? (n.kind === "photo" ? "cover" : "contain");

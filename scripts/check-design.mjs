@@ -12,7 +12,7 @@ const source = `deck "Check" 800 450 #FFFFFF
 page first "Plan"
 text label 70 36 240 64 "CENTER" size=24 align=center valign=center fill=#EDEDED
 image banner 140 190 180 60 asset=bar.svg rotate=-15
-image pixel 440 190 40 40 asset=pixel.png fit=fill
+image pixel 440 190 40 40 asset="100% pixel.png" fit=fill
 shape spot 200 200 12 12 fill=#111111
 page second "Detail" from=first
 transition morph 900
@@ -26,14 +26,14 @@ const design = compileDesign(source,"design.dsl");
 assert.deepEqual(compileDesign(JSON.stringify(design.deck),"design.json").deck,design.deck);
 assert.deepEqual(design.pages.get("second").byId.get("spot").box,[280,240,12,12]);
 assert.throws(()=>compileDesign(source.replace("follow=banner","follow=spot"),"design.dsl"),/Circular/);
-assert.throws(()=>compileDesign(source.replace('page first "Plan"', 'page first "Plan" ref=pixel.png'),"design.dsl"),/reference/);
+assert.throws(()=>compileDesign(source.replace('page first "Plan"', 'page first "Plan" ref="100% pixel.png"'),"design.dsl"),/reference/);
 const project = await mkdtemp(path.join(tmpdir(),"chaosppt-check-"));
 const put = (file,data)=>writeFile(path.join(project,file),data);
 const read = file=>readFile(path.join(project,"dist",file));
 const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=","base64");
 try {
   await put("design.dsl",source);
-  await put("pixel.png",pixel);
+  await put("100% pixel.png",pixel);
   await put("bar.svg",'<svg xmlns="http://www.w3.org/2000/svg" width="180" height="60"><rect width="60" height="60" fill="red"/><rect x="60" width="120" height="60" fill="blue"/></svg>');
   const options = { formats:["pptx"], pptxMode:"editable", summary:true, scale:1 };
   const build = await buildProject(project,options);
