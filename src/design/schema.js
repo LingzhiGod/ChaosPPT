@@ -1,0 +1,115 @@
+import { z } from "zod";
+import { parseDSL } from "./dsl.js";
+import { normalizeMotion, normalizeTransition } from "../motion/contract.js";
+
+const id = z.string().regex(/^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,64}$/);
+const color = z.string().regex(/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i);
+const file = z.string().min(1).refine(s => !/[:\\?#\0]/.test(s) &&
+  s.split("/").every(part => part && !part.startsWith(".") && !["node_modules", "dist"].includes(part)),
+  "Expected a local asset path");
+const px = z.number().positive().max(32768);
+const style = z.strictObject({
+  font: z.string().regex(/^[\p{L}\p{N} _-]+$/u), size: px, weight: z.number().int().min(1).max(1000),
+  line: z.number().positive().max(10), color, fill: color,
+  align: z.enum(["left", "center", "right"]), valign: z.enum(["top", "center"]), radius: z.number().nonnegative(),
+}).partial();
+const layer = z.strictObject({
+  ...style.shape,
+  kind: z.enum(["text", "shape", "image", "artwork", "photo", "group"]),
+  id: id.optional(), box: z.tuple([z.number(), z.number(), px, px]).optional(),
+  parent: id.optional(), role: id.optional(), asset: file.optional(),
+  text: z.string().min(1).optional(), unit: z.enum(["phrase","word","character"]).optional(),
+  rotate: z.number().optional(), shared: id.optional(),
+  fit: z.enum(["contain","cover","fill"]).optional(),
+  focus: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional(),
+  flow: z.enum(["row","column"]).optional(), gap: z.number().nonnegative().optional(),
+  anchor: z.enum(["center","top","bottom","left","right"]).optional(),
+  visible: z.boolean().optional(),
+  source: z.string().optional(), status: z.enum(["reuse","generate","upgrade"]).optional(),
+});
+const layers = z.array(layer);
+const animation = z.strictObject({
+  target: id, effect: z.string(), direction: z.string().optional(),
+  trigger: z.string().optional(), duration: z.number().optional(), delay: z.number().optional(),
+  durationMs: z.number().optional(), delayMs: z.number().optional(), order: z.number().optional(),
+});
+const page = z.strictObject({
+  id, title: z.string().optional(), purpose: z.string().optional(), message: z.string().optional(),
+  notes: z.string().optional(), sources: z.array(z.string()).optional(),
+  background: color.optional(), master: id.optional(), variant: id.optional(), compare: id.optional(),
+  ref: file.optional(), from: id.optional(),
+  changes: z.record(id, layer.omit({ kind:true, id:true, parent:true }).partial().nullable()).optional(),
+  layers: layers.default([]), animations: z.array(animation).default([]),
+  transition: z.strictObject({ effect: z.string(), durationMs: z.number().optional() }).optional(),
+});
+const schema = z.strictObject({
+  version: z.literal(1).default(1), title: z.string().min(1).default("Presentation"),
+  size: z.tuple([z.number().int().min(320).max(7680), z.number().int().min(240).max(4320)]).default([1600,900]),
+  background: color.default("#ffffff"), styles: z.record(id, style).default({}),
+  assets: z.record(id, file).default({}), masters: z.record(id, layers).default({}),
+  slides: z.array(page).min(1).max(500),
+});
+
+function action(a, index) {
+  const wipe = /^wipe\((left|right|up|down)\)$/.exec(a.effect);
+  const motion = normalizeMotion({
+    effect: wipe ? "reveal-in" : a.effect === "fade" ? "fade-in" : a.effect,
+    direction: wipe?.[1] ?? a.direction,
+    trigger: a.trigger === "withEffect" ? "with-previous" : a.trigger,
+    durationMs: a.durationMs ?? a.duration, delayMs: a.delayMs ?? a.delay, order: a.order ?? index,
+  });
+  if (!motion.direction) delete motion.direction;
+  return { target: a.target, ...motion };
+}
+
+export function readDesign(source, filename) {
+  source = source.replace(/^\uFEFF/, "");
+  let raw, lines;
+  if (filename.endsWith(".dsl")) {
+    ({deck: raw, lines} = parseDSL(source));
+  } else {
+    try { raw = JSON.parse(source); }
+    catch (e) { throw Error(filename + ": " + e.message); }
+    if (raw?.layers && !raw.slides) {
+      const { layers, animations, ...deck } = raw;
+      raw = { ...deck, slides: [{ id: "cover", layers, animations }] };
+    }
+  }
+  function fail(key, message) {
+    let where = key;
+    while (lines && where && !lines.has(where)) where = where.split(".").slice(0,-1).join(".");
+    const line = lines?.get(where);
+    throw Error(filename + (line ? ":" + line : "") + " $." + key + " " + message);
+  }
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    fail(issue.path.join("."), issue.message);
+  }
+  const deck = parsed.data;
+  for (const list of [...Object.values(deck.masters), ...deck.slides.map(s => s.layers)]) {
+    for (const n of list) {
+      if (n.kind === "artwork") n.unit ??= "phrase";
+      if (["artwork","image","photo"].includes(n.kind) && n.id && n.id !== "_")
+        n.asset ??= Object.hasOwn(deck.assets, n.id) ? n.id : n.id + ".png";
+    }
+  }
+  const ids = new Set();
+  for (const [i, s] of deck.slides.entries()) {
+    const key = "slides." + i;
+    if (ids.has(s.id)) fail(key, "Duplicate page " + s.id);
+    if (s.from && !ids.has(s.from)) fail(key, "Unknown earlier page " + s.from);
+    if (s.changes && !s.from) fail(key, "Changes require from");
+    if (s.master && !Object.hasOwn(deck.masters, s.master)) fail(key, "Unknown master " + s.master);
+    ids.add(s.id);
+    if (s.transition) {
+      try { s.transition = normalizeTransition(s.transition); }
+      catch (e) { fail(key + ".transition", e.message); }
+    }
+    s.animations = s.animations.map((a, j) => {
+      try { return action(a, j); }
+      catch (e) { fail(key + ".animations." + j, e.message); }
+    });
+  }
+  return { deck, fail };
+}
