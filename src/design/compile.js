@@ -39,6 +39,45 @@ function layout(nodes, size, fail) {
   return { children, byId };
 }
 
+// Resolve relative changes against the prior design. Freeze the resulting box
+// so that later pages inherit the endpoint without applying the delta twice.
+function updatePositions(slide, previous, tree, definitions, fail) {
+  const pending = new Map(Object.entries(slide.changes ?? {}).filter(([,v]) =>
+    v && (v.move || v.scale || v.follow)));
+  const active = new Set();
+  function resolve(id) {
+    if (!pending.has(id)) return;
+    const n = tree.byId.get(id);
+    const change = pending.get(id);
+    const { move:[dx,dy]=[0,0], scale=1, follow } = change;
+    const path = definitions.get(id)?.path ?? "slides";
+    if (!n || n.parent || n.kind === "group" || change.box || change.anchor)
+      fail(path, "Use move, scale or follow on a top-level leaf without box or anchor changes");
+    if (active.has(id)) fail(path, "Circular follow link at " + id);
+    active.add(id);
+    const [x,y,w,h] = previous.byId.get(id).box;
+    let cx = x+w/2, cy = y+h/2, sx = scale, sy = scale;
+    if (follow) {
+      const a = previous.byId.get(follow), b = tree.byId.get(follow);
+      if (!a || !b) fail(path, "Missing follow target " + follow);
+      resolve(follow);
+      const [ax,ay,aw,ah] = a.box, [bx,by,bw,bh] = b.box;
+      cx = bx + (cx-ax)*bw/aw;
+      cy = by + (cy-ay)*bh/ah;
+      sx *= bw/aw;
+      sy *= bh/ah;
+    }
+    n.box = [cx+dx-w*sx/2,cy+dy-h*sy/2,w*sx,h*sy];
+    if (!n.box.every(Number.isFinite) || n.box.slice(2).some(v=>v<=0 || v>32768))
+      fail(path,"Invalid transformed dimensions");
+    delete n.anchor;
+    definitions.set(id,{ ...definitions.get(id), box:n.box, anchor:undefined });
+    pending.delete(id);
+    active.delete(id);
+  }
+  for (const id of pending.keys()) resolve(id);
+}
+
 function htmlFor(page, index, total) {
   function draw(n, px = 0, py = 0) {
     const [x,y,w,h] = n.box;
@@ -105,7 +144,10 @@ export function compileDesign(source, filename) {
       const path = key + ".changes." + id;
       if (!definitions.has(id)) fail(path,"Unknown layer " + id);
       if (!changes) removed.add(id);
-      else definitions.set(id, { ...definitions.get(id), ...changes, path });
+      else {
+        const { move, scale, follow, ...overrides } = changes;
+        definitions.set(id, { ...definitions.get(id), ...overrides, path });
+      }
     }
     for (const [id,n] of definitions) {
       if (removed.has(id) || removed.has(n.parent)) {
@@ -150,6 +192,7 @@ export function compileDesign(source, filename) {
     });
     if (!nodes.length) fail(key,"Page requires visible layers");
     const tree = layout(nodes,deck.size,fail);
+    updatePositions(slide, previous, tree, definitions, fail);
     for (const [j,{target,...motion}] of slide.animations.entries()) {
       const n = tree.byId.get(target);
       if (!n) fail(key+".animations."+j, "Unknown animation target " + target);

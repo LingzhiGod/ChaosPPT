@@ -26,8 +26,8 @@ function fields(args) {
     const key = token.slice(0, at), v = token.slice(at + 1);
     if (!/^[a-zA-Z]\w*$/.test(key) || Object.hasOwn(out, key))
       throw Error("Invalid or duplicate key " + key);
-    if (["box", "focus"].includes(key)) out[key] = v.split(",").map(Number);
-    else if (["gap", "rotate", "size", "weight", "line", "radius", "durationMs", "delayMs", "order"].includes(key))
+    if (["box", "focus", "move"].includes(key)) out[key] = v.split(",").map(n => number.test(n) ? Number(n) : NaN);
+    else if (["scale", "gap", "rotate", "size", "weight", "line", "radius", "durationMs", "delayMs", "order"].includes(key))
       out[key] = Number(v);
     else if (key === "visible") out[key] = v === "true" ? true : v === "false" ? false : v;
     else out[key] = v;
@@ -109,7 +109,8 @@ export function parseDSL(source) {
       } else {
         const id = take();
         const layer = { kind: op, id };
-        if (number.test(args[0])) layer.box = Array.from({ length: 4 }, () => Number(take()));
+        if (args.length >= 4 && args.slice(0,4).every(n => number.test(n)))
+          layer.box = Array.from({ length: 4 }, () => Number(take()));
         if (["text", "artwork"].includes(op)) layer.text = take();
         const opts = fields(args.splice(0));
         if (["id", "kind", "parent", "text"].some(k => Object.hasOwn(opts, k)))

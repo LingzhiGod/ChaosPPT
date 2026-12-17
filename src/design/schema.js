@@ -38,7 +38,9 @@ const page = z.strictObject({
   notes: z.string().optional(), sources: z.array(z.string()).optional(),
   background: color.optional(), master: id.optional(), variant: id.optional(), compare: id.optional(),
   ref: file.optional(), from: id.optional(),
-  changes: z.record(id, layer.omit({ kind:true, id:true, parent:true }).partial().nullable()).optional(),
+  changes: z.record(id, layer.omit({ kind:true, id:true, parent:true }).extend({
+    move: z.tuple([z.number(),z.number()]), scale: z.number().positive(), follow: id,
+  }).partial().nullable()).optional(),
   layers: layers.default([]), animations: z.array(animation).default([]),
   transition: z.strictObject({ effect: z.string(), durationMs: z.number().optional() }).optional(),
 });
