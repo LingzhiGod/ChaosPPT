@@ -231,6 +231,7 @@ export function compactReport(report, conversion = []) {
     const effects=conversion.flatMap(s=>(s.visualEffects||[]).map(e=>({...e,slide:s.slideId})));
     if(effects.length) summary.visualEffects={
       native:effects.filter(e=>e.mode==="native").length,
+      approximations:effects.filter(e=>e.approximations?.length).map(e=>[e.slide,e.id,e.approximations]),
       localImages:effects.filter(e=>e.mode==="local-image").map(e=>[e.slide,e.id,e.effects]),
     };
     summary.fonts = [...new Set(conversion.flatMap(s => s.fontRequirements))];

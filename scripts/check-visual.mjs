@@ -108,6 +108,8 @@ try {
   const xml=[1,2].map(i=>strFromU8(zip["ppt/slides/slide"+i+".xml"])).join("");
   for(const tag of ["gradFill","outerShdw","innerShdw","glow","custGeom","quadBezTo","cubicBezTo","alpha"])
     assert(xml.includes("<a:"+tag),tag);
+  assert.match(xml,/<a:innerShdw [^>]*dir="1[1-6]\d{6}"/);
+  assert.equal(result.visualEffects.approximations.length,3);
   const out=file("inspection");
   const report=await study(file("dist/deck.pptx"),out);
   assert.equal(report.pages,3);

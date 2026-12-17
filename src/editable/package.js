@@ -68,19 +68,32 @@ function paintShape(doc,object,node) {
   }
   if (p.gradient) {
     const [deg,a,b]=p.gradient;
+    // WPS interpolates the two endpoints much lighter than CSS. Sample
+    // the sRGB ramp at quarter intervals, keeping one editable fill.
+    const channels=hex=>(hex.length===4?[...hex.slice(1)].map(c=>c+c).join(""):hex.slice(1))
+      .match(/../g).map(v=>parseInt(v,16));
+    const start=channels(a),end=channels(b);
+    const stops=[0,.25,.5,.75,1].map(t=>{
+      const hex="#"+start.map((v,i)=>Math.round(v+(end[i]-v)*t).toString(16).padStart(2,"0")).join("");
+      return tag("gs",{pos:t*100000},[rgb(hex,p.opacity)]);
+    });
     const fill=tag("gradFill",{rotWithShape:1},[
-      tag("gsLst",{},[tag("gs",{pos:0},[rgb(a,p.opacity)]),tag("gs",{pos:100000},[rgb(b,p.opacity)])]),
+      tag("gsLst",{},stops),
       tag("lin",{ang:angle(deg-90),scaled:0})]);
     const old=[...sp.childNodes].find(e=>["a:solidFill","a:noFill"].includes(e.nodeName));
     if(old) sp.replaceChild(fill,old);
     else sp.insertBefore(fill,sp.getElementsByTagName("a:ln")[0]??null);
   }
   const effects=[];
-  if(p.glow) effects.push(tag("glow",{rad:Math.round(p.glow[0]*9525)},[rgb(p.glow[1],p.glow[2])]));
+  // CSS shadow blur fades from the edge. DrawingML glow starts as a
+  // solid band. Approximate its visible strength and invert inset offsets.
+  const alpha=p.gradient?(p.opacity??1):1;
+  if(p.glow) effects.push(tag("glow",{rad:Math.round(p.glow[0]*9525)},[rgb(p.glow[1],p.glow[2]*.35*alpha)]));
   for(const [key,name] of [["innerShadow","innerShdw"],["shadow","outerShdw"]]) if(p[key]){
     const [x,y,r,c,a]=p[key];
-    effects.push(tag(name,{blurRad:Math.round(r*9525),dist:Math.round(Math.hypot(x,y)*9525),
-      dir:angle(Math.atan2(y,x)*180/Math.PI),...(key==="shadow"?{algn:"ctr",rotWithShape:1}:{})},[rgb(c,a)]));
+    const inner=key==="innerShadow";
+    effects.push(tag(name,{blurRad:Math.round(r*9525*(inner?1.5:1)),dist:Math.round(Math.hypot(x,y)*9525),
+      dir:angle(Math.atan2(y,x)*180/Math.PI+(inner?180:0)),...(key==="shadow"?{algn:"ctr",rotWithShape:1}:{})},[rgb(c,a*alpha)]));
   }
   if(effects.length) sp.appendChild(tag("effectLst",{},effects));
 }

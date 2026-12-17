@@ -228,6 +228,8 @@ export async function captureEditableScene(page, media, temp, slideId, motion, k
     counts,
     visualEffects:scene.nodes.filter(n=>n.paint).map(n=>({
       id:n.controlId,mode:n.paint.mode,effects:Object.keys(n.paint.props),
+      ...(n.paint.mode==="native" ? {approximations:
+        Object.keys(n.paint.props).filter(k=>["gradient","glow","shadow","innerShadow"].includes(k))} : {}),
       ...(n.paint.mode==="local-image"?{reason:"Isolated visual layer rendered to PNG"}:{}),
     })),
     pictures: scene.nodes.filter(n=>n.type==="image").map(n=>({
