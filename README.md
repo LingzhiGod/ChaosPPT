@@ -290,7 +290,9 @@ package*.json     运行依赖与锁文件
 
 ## 安装后验证与许可
 
-使用快速开始中的 `init → render --incremental → export → verify` 检查实际运行。开发测试与内部验证报告不随本仓库分发。
+在仓库运行 `node scripts/check-design.mjs`，临时项目会自动检查双语法、居中、旋转、共享动画、编组、静态导出和预览隔离。安装后的 Skill 可按快速开始执行 `init → render --incremental → export → verify`。测试素材和内部验收报告不随包分发。
+
+可编辑导出的摘要包含 `editability` 控件统计与 `pictures` 原图、局部渲染数量。普通本地 PNG 和无 EXIF 的 JPEG 在无需裁切、留边或效果处理时优先嵌入原文件。原文件可能含元数据，交付前按需清理。逐页查阅 `dist/conversion.json`，其中 `pictures` 记录素材处理原因，双语法项目的 `audit` 记录对象数量、角度、共享名与动画时间。设计与实测不一致时，编译中止并保留已有成品。
 
 默认模板随附 [Noto Sans SC 字体的 OFL 许可](templates/controls/assets/OFL.txt)，分发字体时保留该文件。引擎依赖的许可由各依赖包提供。
 
