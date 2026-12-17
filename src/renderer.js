@@ -19,6 +19,7 @@ import { startServer, projectFingerprint } from "./server.js";
 import { prepareMedia, captureMedia, captureBackground } from "./media.js";
 import { inspectDOM, matchingStyles } from "./diagnostics.js";
 import { pageReview, compactReport } from "./review.js";
+import { auditMotion, auditScene } from "./design/audit.js";
 import { describeDesign } from "./design/compile.js";
 import { previewCache, contactSheets, captureBoard, staticPage, writePreviewIndex } from "./preview.js";
 import { extractControls } from "./editable/controls.js";
@@ -192,6 +193,7 @@ export async function visitSlides(
               motion = await page.evaluate(() =>
                 window.ChaosPPT.motion.collect(),
               );
+              if (project.design) auditMotion(project.design.pages.get(slide.id), motion);
               for (const warning of motion.compatibilityWarnings || [])
                 issues.push({ ...warning, slideId: slide.id });
             } catch (e) {
@@ -491,7 +493,8 @@ export async function buildProject(
           scenes.set(slide.id, exported.scene);
           effectiveMotion[effectiveMotion.length - 1] = exported.scene.motion;
           images.at(-1).editable = exported.receipt;
-          conversion.slides.push(exported.summary);
+          const audit = project.design ? auditScene(project.design,exported.scene,motionMode) : undefined;
+          conversion.slides.push({ ...exported.summary, audit });
         }
       },
     });
