@@ -1,3 +1,4 @@
+import {positionGeometry} from "./geometry.js";
 import { readDesign } from "./schema.js";
 import { assignActions, expandLayer } from "./repeat.js";
 
@@ -141,8 +142,8 @@ function htmlFor(page, index, total) {
     page.background + '">' + (page.children.get(undefined) || []).map(n => draw(n)).join("") + "</section>";
 }
 
-export function compileDesign(source, filename) {
-  const { deck, fail } = readDesign(source, filename);
+export function compileDesign(source, filename, parsed = readDesign(source, filename)) {
+  const { deck, fail } = parsed;
   const refs = new Set(deck.slides.filter(s => s.ref).map(s => s.ref.toLowerCase()));
   const pages = new Map();
   for (const [index, slide] of deck.slides.entries()) {
@@ -181,7 +182,7 @@ export function compileDesign(source, filename) {
         target.set(id, { ...item, id, path });
       }
       for (const [j,item] of list.entries())
-        expandLayer(item,deck,prefix+"."+j,fail,emit);
+        expandLayer(item,deck,prefix+"."+j,fail,emit,target);
     }
     add(slide.layers, key+".layers", definitions);
     const fixed = new Map();
@@ -209,9 +210,12 @@ export function compileDesign(source, filename) {
     });
     if (!nodes.length) fail(key,"Page requires visible layers");
     const tree = layout(nodes,deck.size,fail);
-    updatePositions(slide, previous, tree, definitions, fail);
+    updatePositions(slide, previous?.world ?? previous, tree, definitions, fail);
+    // Relative edits always use design coordinates, independent of camera.
+    const world = slide.camera ? {byId:new Map(nodes.map(n=>[n.id,{box:[...n.box]}]))} : null;
+    positionGeometry(tree,slide.camera,deck.size,fail);
     assignActions(slide,tree,key,fail);
-    const page = { ...tree, nodes, definitions, master, slide,
+    const page = { ...tree, world, nodes, definitions, master, slide,
       background: slide.background ?? previous?.background ?? deck.background };
     if (slide.transition?.effect === "morph") {
       const prior = pages.get(deck.slides[index-1]?.id);

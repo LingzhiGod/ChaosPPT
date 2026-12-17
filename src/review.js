@@ -135,8 +135,11 @@ function motionReview(plans, summary) {
     const beats = [];
     for (const e of p.events) {
       const last = beats.at(-1);
-      if (last && e.trigger === "with-previous" && e.effect === last.effect &&
-          e.step === last.step && e.durationMs === last.durationMs)
+      const series = e.controlId?.match(/^(.+)-\d+$/)?.[1];
+      const pathRun = series && e.trigger === "after-previous" &&
+        last?.controlId?.match(/^(.+)-\d+$/)?.[1] === series;
+      if (last && e.effect === last.effect && e.step === last.step &&
+          (pathRun || e.trigger === "with-previous" && e.durationMs === last.durationMs))
         last.run.push(e);
       else beats.push({...e,run:[e]});
     }

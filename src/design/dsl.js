@@ -18,7 +18,7 @@ function tokens(line) {
   return result;
 }
 
-function fields(args) {
+function fields(args, camera=false) {
   const out = Object.create(null);
   for (const token of args) {
     const at = token.indexOf("=");
@@ -26,8 +26,12 @@ function fields(args) {
     const key = token.slice(0, at), v = token.slice(at + 1);
     if (!/^[a-zA-Z]\w*$/.test(key) || Object.hasOwn(out, key))
       throw Error("Invalid or duplicate key " + key);
-    if (["box", "focus", "move", "skip"].includes(key)) out[key] = v.split(",").map(n => number.test(n) ? Number(n) : NaN);
-    else if (["rows", "cols", "staggerMs", "scale", "gap", "rotate", "size", "weight", "line", "radius", "durationMs", "delayMs", "order"].includes(key))
+    if (camera && key==="focus") out[key]=v;
+    else if (key==="nodes") out[key]=v.split(",");
+    else if (key==="edges") out[key]=v.split(",").map(edge=>edge.split("-"));
+    else if (key==="points" && v.includes("|")) out[key]=v.split("|").map(pair=>pair.split(",").map(Number));
+    else if (["box", "focus", "move", "skip"].includes(key)) out[key] = v.split(",").map(n => number.test(n) ? Number(n) : NaN);
+    else if (["end","width","diameter","intervalMs","clickEvery","rows", "cols", "staggerMs", "scale", "gap", "rotate", "size", "weight", "line", "radius", "durationMs", "delayMs", "order"].includes(key))
       out[key] = Number(v);
     else if (key === "visible") out[key] = v === "true" ? true : v === "false" ? false : v;
     else out[key] = v;
@@ -93,6 +97,9 @@ export function parseDSL(source) {
       } else if (!current) throw Error("Declare a page or master first");
       else if (op === "end") {
         if (!stack.pop()) throw Error("Unexpected end");
+      } else if (op==="camera") {
+        if (!current.id || current.camera) throw Error("Expected one camera per page");
+        current.camera=fields(args.splice(0),true);
       } else if (["animate", "transition", "change", "remove"].includes(op)) {
         if (!current.id) throw Error(op + " requires a slide");
         if (op === "transition") {

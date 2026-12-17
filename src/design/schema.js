@@ -38,16 +38,37 @@ const instance = z.strictObject({
   kind:z.literal("use"), id, component:id, box:layer.shape.box.unwrap(),
   anchor:layer.shape.anchor, shared:layer.shape.shared, parent:layer.shape.parent,
 });
+const index = z.number().int().positive().max(4096);
+export const gridData = z.array(z.strictObject({
+  index, distance:z.number().int().nonnegative(), parent:index.optional(), fill:color.optional(),
+})).min(1).max(4096);
+export const points = z.array(z.tuple([z.number(),z.number()])).min(2).max(4097);
+const route = z.strictObject({
+  kind:z.literal("path"),id,points:z.union([points,file]).optional(),
+  grid:id.optional(),end:index.optional(),width:px.default(6),color,
+});
+const connector = z.strictObject({
+  kind:z.literal("connect"),id,from:id,to:id,width:px.default(4),color,
+});
+const graph = z.strictObject({
+  kind:z.literal("graph"),id,box:layer.shape.box.unwrap(),layout:z.literal("layered").default("layered"),
+  nodes:z.array(id).min(1).max(256),edges:z.array(z.tuple([id,id])).max(4096),
+  fill:color.default("#214BD0"),color:color.default("#FFFFFF"),
+  stroke:color.default("#8597BC"),diameter:px.default(72),width:px.default(4),
+});
 const grid = instance.omit({parent:true}).extend({
-  kind:z.literal("grid"), component:id.optional(), rows:z.number().int().positive(),
+  kind:z.literal("grid"), data:z.union([gridData,file]).optional(), component:id.optional(), rows:z.number().int().positive(),
   cols:z.number().int().positive(), gap:layer.shape.gap,
   skip:z.array(z.number().int().positive()).optional(),
   fill:style.shape.fill, radius:style.shape.radius,
 });
-const layers = z.array(z.discriminatedUnion("kind",[layer, instance, grid]));
+const layers = z.array(z.discriminatedUnion("kind",[layer, instance, grid, route, connector, graph]));
 const animation = z.strictObject({
   target: z.union([id,z.string().regex(/^[A-Za-z0-9_-]+-\*$/),
     z.string().regex(/^[A-Za-z0-9_-]+(?:,[A-Za-z0-9_-]+)+$/)]),
+  groupBy:z.literal("distance").optional(),
+  intervalMs:z.number().int().min(1).max(10000).optional(),
+  clickEvery:index.optional(),
   staggerMs:z.number().int().min(0).max(10000).optional(),
   effect: z.string(), direction: z.string().optional(),
   trigger: z.string().optional(), duration: z.number().optional(), delay: z.number().optional(),
@@ -57,6 +78,9 @@ const page = z.strictObject({
   id, title: z.string().optional(), purpose: z.string().optional(), message: z.string().optional(),
   notes: z.string().optional(), sources: z.array(z.string()).optional(),
   background: color.optional(), master: id.optional(), variant: id.optional(), compare: id.optional(),
+  camera:z.strictObject({
+    focus:id.optional(),scale:px.default(1),move:z.tuple([z.number(),z.number()]).default([0,0]),
+  }).optional(),
   ref: file.optional(), from: id.optional(),
   changes: z.record(id, layer.omit({ kind:true, id:true, parent:true }).extend({
     move: z.tuple([z.number(),z.number()]), scale: z.number().positive(), follow: id,
@@ -75,12 +99,24 @@ const schema = z.strictObject({
 
 function action(a, index) {
   const wipe = /^wipe\((left|right|up|down)\)$/.exec(a.effect);
+  const draw = a.effect==="draw", wave = a.groupBy==="distance";
+  if (draw && (a.direction && !["forward","reverse"].includes(a.direction) ||
+      wave || a.staggerMs!=null)) throw Error("draw requires a path and forward or reverse direction");
+  if (!wave && (a.intervalMs!=null || a.clickEvery!=null || a.direction==="from-parent"))
+    throw Error("Use groupBy=distance for layer timing");
+  if (wave && (a.staggerMs!=null || !a.target.endsWith("-*")))
+    throw Error("Distance batches require grid-* without staggerMs");
   const motion = normalizeMotion({
-    effect: wipe ? "reveal-in" : a.effect === "fade" ? "fade-in" : a.effect,
-    direction: wipe?.[1] ?? a.direction,
+    effect: draw ? "reveal-in" : wipe ? "reveal-in" : a.effect === "fade" ? "fade-in" : a.effect,
+    direction: draw || a.direction==="from-parent" ? "left" : wipe?.[1] ?? a.direction,
     trigger: a.trigger === "withEffect" ? "with-previous" : a.trigger,
     durationMs: a.durationMs ?? a.duration, delayMs: a.delayMs ?? a.delay, order: a.order ?? index,
   });
+  if (draw) return {target:a.target,...motion,effect:"draw",direction:a.direction ?? "forward"};
+  if (wave && !motion.direction) delete motion.direction;
+  if (wave) return {target:a.target,...motion,groupBy:"distance",intervalMs:a.intervalMs ?? 200,
+    ...(a.clickEvery ? {clickEvery:a.clickEvery}:{}),
+    ...(a.direction==="from-parent"?{direction:a.direction}:{})};
   if (!motion.direction) delete motion.direction;
   return { target: a.target, ...motion, ...(a.staggerMs == null ? {} : {staggerMs:a.staggerMs}) };
 }

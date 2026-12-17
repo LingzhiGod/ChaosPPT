@@ -40,14 +40,14 @@ export async function projectFingerprint(root, files, { project, boards = false,
     const { design } = project ?? await loadProject(root);
     if (design) {
       const { file, source } = design.input;
-      const deps = new Set([file]);
+      const deps = new Set([file,...(design.inputs?.keys() ?? [])]);
       for (const page of design.pages.values()) {
         if (boards && page.slide.ref) deps.add(page.slide.ref);
         for (const node of page.nodes) if (node.file) deps.add(node.file);
       }
       hash.update("design-v1");
       for (const name of [...deps].sort()) {
-        const bytes = name === file ? source : await readFile(await safeFile(root, name));
+        const bytes = name === file ? source : design.inputs?.get(name) ?? await readFile(await safeFile(root, name));
         const digest = createHash("sha256").update(bytes).digest("hex");
         hash.update(JSON.stringify([name,digest]));
         files?.set(name,digest);

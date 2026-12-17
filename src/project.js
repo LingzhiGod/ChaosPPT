@@ -1,6 +1,7 @@
 import path from "node:path";
 import { createRequire } from "node:module";
 import { readFile, writeFile, realpath, stat, mkdir, readdir, cp } from "node:fs/promises";
+import {readDesign,gridData,points} from "./design/schema.js";
 import { compileDesign } from "./design/compile.js";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
@@ -129,7 +130,22 @@ export async function loadProject(root) {
     if (designs.length > 1) throw Error("Choose one design source: design.json or design.dsl");
     const file = designs[0];
     const source = await readFile(await safeFile(root, file), "utf8");
-    const design = compileDesign(source, file);
+    const parsed = readDesign(source,file);
+    const inputs = new Map();
+    const lists = [...Object.values(parsed.deck.masters),...parsed.deck.slides.map(s=>s.layers)];
+    for (const list of lists) for (const layer of list) {
+      const name = layer.data ?? layer.points;
+      if (typeof name !== "string") continue;
+      const input = inputs.get(name) ?? await readFile(await safeFile(root,name),"utf8");
+      inputs.set(name,input);
+      try {
+        const data = JSON.parse(input.replace(/^\uFEFF/,""));
+        if (layer.kind==="grid") layer.data=gridData.parse(data);
+        else layer.points=points.parse(data);
+      } catch (err) { throw Error(name+" · "+err.message); }
+    }
+    const design = compileDesign(source,file,parsed);
+    design.inputs = inputs;
     design.input = { file, source };
     return { root, manifest: validateManifest(design.manifest), design };
   }
