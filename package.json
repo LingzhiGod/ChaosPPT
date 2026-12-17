@@ -1,7 +1,7 @@
 {
   "name": "chaosppt",
-  "version": "0.5.0",
-  "description": "Agent-first HTML presentations with compatible and editable PPTX export",
+  "version": "0.6.0",
+  "description": "Design presentations with DSL, JSON or HTML and export editable PPTX or PDF",
   "type": "module",
   "bin": {
     "chaosppt": "src/cli.js"

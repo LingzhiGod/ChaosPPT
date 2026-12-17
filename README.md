@@ -6,7 +6,7 @@
 
 ChaosPPT 包含一个面向 Agent 的设计 Skill 和一个本地渲染引擎。新建页面采用显式控件：一段文字对应一个富文本框，一个组件对应一个原生编组；需要保留复杂绘制时，显式使用图片控件。
 
-当前引擎版本 **0.5.0** · Node.js **20+** · Chromium / Playwright
+当前引擎版本 **0.6.0** · Node.js **20+** · Chromium / Playwright
 
 [快速开始](#快速开始) · [安装-skill](#安装-skill) · [控件模型](#控件模型) · [导出模式](#导出模式) · [能力边界](#能力边界) · [更新日志](CHANGELOG.md)
 
@@ -296,7 +296,7 @@ package*.json     运行依赖与锁文件
 
 默认模板随附 [Noto Sans SC 字体的 OFL 许可](templates/controls/assets/OFL.txt)，分发字体时保留该文件。引擎依赖的许可由各依赖包提供。
 
-## 控件动画与跨页平滑过渡（v0.5）
+## 控件动画与跨页平滑过渡（v0.6）
 
 WPS 导入时会遗漏部分组内动画。导出可编辑 PPTX 原生动画时，引擎默认解除独立动画目标的上层编组，按原顺序保留子对象及无关编组。`dist/conversion.json` 的 `ungroupedForMotion` 列出解除的组 ID。若要保留这些组，使用 `--keep-motion-groups` 并在目标软件中确认播放。给顶层组整体加动画或使用 `--motion-mode static` 都会保留原有编组。
 

@@ -14,7 +14,7 @@ import { chromium } from "playwright";
 import { browserOptions } from "./browser.js";
 import { PDFDocument } from "pdf-lib";
 import pptxgen from "pptxgenjs";
-import { loadProject } from "./project.js";
+import { engineVersion, loadProject } from "./project.js";
 import { startServer, projectFingerprint } from "./server.js";
 import { prepareMedia, captureMedia, captureBackground } from "./media.js";
 import { inspectDOM, matchingStyles } from "./diagnostics.js";
@@ -640,7 +640,7 @@ export async function buildProject(
     }
     const build = {
       version: 1,
-      engine: "0.5.0",
+      engine: engineVersion,
       sourceFingerprint: fingerprint,
       ...(cache ? { previewCache: cache.common, reportHash: sha(reportBytes) } : {}),
       createdAt: new Date().toISOString(),

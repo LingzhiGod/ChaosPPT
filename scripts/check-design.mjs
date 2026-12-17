@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { unzipSync, strFromU8 } from "fflate";
 import { buildProject } from "../src/renderer.js";
+import { engineVersion } from "../src/project.js";
 import { compileDesign } from "../src/design/compile.js";
 import { auditScene } from "../src/design/audit.js";
 
@@ -38,6 +39,7 @@ try {
   const options = { formats:["pptx"], pptxMode:"editable", summary:true, scale:1 };
   const build = await buildProject(project,options);
   assert.equal(build.ok,true);
+  assert.equal(JSON.parse(await read("build.json")).engine,engineVersion);
   assert.equal(build.editability.text,3);
   assert.equal(build.editability.pictures,4);
   assert.equal(build.pictures.originals,2);

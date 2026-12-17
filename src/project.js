@@ -1,9 +1,11 @@
 import path from "node:path";
+import { createRequire } from "node:module";
 import { readFile, writeFile, realpath, stat, mkdir, readdir, cp } from "node:fs/promises";
 import { compileDesign } from "./design/compile.js";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { normalizeTransition } from "./motion/contract.js";
+export const engineVersion = createRequire(import.meta.url)("../package.json").version;
 export const engineRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",

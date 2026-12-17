@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
-import { initProject, loadProject } from "./project.js";
+import { engineVersion, initProject, loadProject } from "./project.js";
 import { startServer } from "./server.js";
 import { inspectProject, buildProject } from "./renderer.js";
 import { verifyProject } from "./verify.js";
-const help = `ChaosPPT 0.5.0 — HTML presentation engine
+const help = `ChaosPPT ${engineVersion} — DSL, JSON and HTML presentation engine
 
 Usage: chaosppt <command> <project-dir> [options]
 
@@ -32,6 +32,7 @@ Options:
   --pdf-mode vector     vector (default) or raster
   --port 4173           Dev server port (default: auto)
   --help                Show this help
+  --version             Show the engine version
 
 Exit codes: 0 success; 1 diagnostics/verification failure; 2 usage/configuration/runtime error.
 Render and export replace separate engine-owned directories. Failed exports preserve prior output.
@@ -57,10 +58,13 @@ try {
       "keep-motion-groups": { type: "boolean" },
       port: { type: "string" },
       help: { type: "boolean", short: "h" },
+      version: { type: "boolean", short: "v" },
     },
   });
   json = !!v.json;
-  if (v.help || p.length === 0) {
+  if (v.version) {
+    process.stdout.write((json ? JSON.stringify({ version: engineVersion }) : engineVersion) + "\n");
+  } else if (v.help || p.length === 0) {
     process.stdout.write(help);
   } else {
     const [command, root] = p;
