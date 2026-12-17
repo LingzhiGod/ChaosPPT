@@ -137,7 +137,15 @@ export async function verifyDirectory(directory) {
   for (const artifact of build.artifacts) {
     const b = await readFile(await safeFile(directory, artifact.file));
     check(sha(b) === artifact.sha256, `${artifact.file} hash`);
-    if (artifact.format === "pdf") {
+    if (artifact.format === "html") {
+      const payload = b.toString("utf8").match(/<script id="offline-deck" type="application\/json">([^<]+)<\/script>/);
+      check(payload,"offline player data");
+      const offline = JSON.parse(payload[1]);
+      check(offline.slides.length === build.slides.length &&
+        offline.manifest.slides.length === build.slides.length &&
+        build.slides.every((s,i)=>offline.manifest.slides[i].id === s.id),
+        "offline page count and order");
+    } else if (artifact.format === "pdf") {
       const pdf = await PDFDocument.load(b);
       check(pdf.getPageCount() === build.slides.length, "PDF page count");
       for (const p of pdf.getPages())
@@ -298,6 +306,7 @@ export async function verifyDirectory(directory) {
     checks: [
       "source image hashes and dimensions",
       ...(formats.length ? ["artifact hashes"] : []),
+      ...(formats.includes("html") ? ["offline page count and order"] : []),
       ...(formats.includes("pdf") ? ["PDF page count and dimensions"] : []),
       ...(formats.includes("pptx") ? ["PPTX page order, embedded image hashes and placement"] : []),
       ...(build.slides.some(s => s.media?.length) ? ["MP4/GIF media assets"] : []),

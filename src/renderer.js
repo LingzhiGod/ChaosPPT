@@ -13,6 +13,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { chromium } from "playwright";
 import { browserOptions } from "./browser.js";
 import { PDFDocument } from "pdf-lib";
+import {offlineDeck} from "./offline.js";
 import pptxgen from "pptxgenjs";
 import { engineVersion, loadProject } from "./project.js";
 import { startServer, projectFingerprint } from "./server.js";
@@ -317,8 +318,8 @@ export async function buildProject(
     throw new Error("--incremental requires a full render without --slides");
   if (boards && (incremental || formats.length))
     throw new Error("--boards requires a fresh render without --incremental");
-  if (formats.some((f) => !["pdf", "pptx"].includes(f)))
-    throw new Error("Supported export formats: pdf,pptx");
+  if (formats.some((f) => !["pdf", "pptx", "html"].includes(f)))
+    throw new Error("Supported export formats: pdf,pptx,html");
   if (!["vector", "raster"].includes(pdfMode))
     throw new Error("PDF mode must be vector or raster");
   if (!["compatible", "editable"].includes(pptxMode))
@@ -327,6 +328,8 @@ export async function buildProject(
     throw new Error("Motion mode must be native or static");
   const project = await loadProject(root);
   root = project.root;
+  if (formats.includes("html") && !project.design && motionMode !== "static")
+    throw Error("Live offline export requires design.dsl or design.json. For custom HTML use --motion-mode static.");
   const lockPath = path.join(root, ".chaosppt-build.lock");
   const lock = await open(lockPath, "wx").catch((e) => {
     throw new Error(
@@ -523,9 +526,14 @@ export async function buildProject(
       (p) =>
         p.events.length || p.shared.length || p.transition.effect !== "none",
     );
-    if (motionMode === "native" && formats.includes("pptx"))
+    if (motionMode === "native" && (formats.includes("pptx") || formats.includes("html")))
       validateMotionDeck(effectiveMotion);
     const artifacts = [];
+    if (formats.includes("html")) {
+      const bytes = await offlineDeck(project,temp,images,motionMode === "static");
+      await writeFile(path.join(temp,"deck.html"),bytes);
+      artifacts.push({file:"deck.html",format:"html",sha256:sha(bytes)});
+    }
     let motionReceipts;
     if (formats.includes("pdf")) {
       const bytes = await pdf.save();
@@ -682,7 +690,7 @@ export async function buildProject(
       images: images.map((i) => path.join(out, i.file)),
     };
     const payload = summary ? compactReport({
-      ...response, motionMode: formats.includes("pptx") ? motionMode : undefined,
+      ...response, motionMode: (formats.includes("pptx") || formats.includes("html")) ? motionMode : undefined,
     }, conversion.slides) : response;
     if (summary && !formats.length) {
       await writePreviewIndex(temp, project.manifest, images, payload);

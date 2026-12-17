@@ -27,7 +27,7 @@ Options:
   --preview             Verify the last render instead of the exported dist
   --slides id1,id2       Select pages for inspect/render in manifest order
   --scale 1..4           PNG pixel ratio for inspect/render/export
-  --format pdf,pptx     Export formats (default: pdf,pptx)
+  --format pdf,pptx,html Export formats (default: pdf,pptx)
   --motion-mode native  native (default) or static; PDF/PNG always authored static layout
   --keep-motion-groups  Preserve animated child nesting even if WPS drops child effects
   --pptx-mode compatible  compatible (default) or editable (hybrid native objects)

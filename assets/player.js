@@ -1,4 +1,6 @@
 import { normalizeTransition } from "/__engine/motion/contract.js";
+const offline = document.getElementById("offline-deck");
+const bundle = offline ? JSON.parse(offline.textContent) : null;
 let deck,
   index = 0,
   revision = "",
@@ -321,7 +323,14 @@ async function show(i, { animate = true, reload = false } = {}) {
       next.onload = resolve;
       next.onerror = () => reject(new Error("Slide failed to load"));
     });
-    next.src = "/slide/" + s.id;
+    if (bundle) {
+      const body = bundle.slides[target].replace(/<img src="asset:(\d+)"/g,
+        (_, i) => '<img src="' + bundle.assets[i] + '"');
+      const config = JSON.stringify({fonts:[],size:deck.size,slide:s,seed:deck.render.seed})
+        .replaceAll("<","\\u003c");
+      next.srcdoc = '<!doctype html><meta charset="utf-8"><script>window.__CHAOSPPT_CONFIG__=' +
+        config + '</script>' + bundle.head + body;
+    } else next.src = "/slide/" + s.id;
     holder.append(next);
     fit();
     await timeout(loaded, deck.render.timeoutMs);
@@ -412,9 +421,12 @@ async function fonts() {
   );
 }
 async function load() {
-  const response = await fetch("/api/deck");
-  if (!response.ok) throw new Error(await response.text());
-  deck = await response.json();
+  if (bundle) deck = bundle.manifest;
+  else {
+    const response = await fetch("/api/deck");
+    if (!response.ok) throw new Error(await response.text());
+    deck = await response.json();
+  }
   await timeout(fonts(), deck.render.timeoutMs);
   $("#title").textContent = deck.title;
   $("nav").replaceChildren();
@@ -449,7 +461,7 @@ window.addEventListener("hashchange", () => {
   if (i >= 0 && i !== index) show(i);
 });
 load().catch(error);
-setInterval(async () => {
+if (!bundle) setInterval(async () => {
   if (polling || navigating) return;
   polling = true;
   try {
