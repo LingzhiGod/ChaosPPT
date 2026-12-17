@@ -1,19 +1,19 @@
 # 控件动画与共享过渡 — v0.5
 
-## 同一份声明，两种执行方式
+## 从内容选择动作
 
-动画是显式控件的附加属性，不新增控件，也不把任意 CSS 动画猜成 PowerPoint 动画。浏览器与导出器使用同一份效果枚举、方向、时长、延迟、顺序和触发模式；浏览器执行 WAAPI，PPTX 写入原生时间线。对应的是效果与时序语义，不是跨软件逐帧像素一致。
+从大纲中找出观众要跟随的变化，同时设计起点、运动路径和停顿处的构图。每个 Morph 落点占一张真实幻灯片，需翻页推进。只为讲解需要停留的状态加页。
 
-```html
-<div data-pptx-group="card"
-     data-pptx-motion='{"effect":"fly-in","direction":"left","durationMs":600,"trigger":"on-click","order":1}'>
-  <div data-pptx="text" data-pptx-id="title">整个组件一起进入</div>
-</div>
+| 要让观众看懂什么 | 可以怎样编排 |
+| --- | --- |
+| 从整体中选中了哪一项 | 在总览中把选中项做成独立图片。下一页让它放大到讲解区，背景稍退。等画面稳定，再揭示旁边的标注 |
+| 主体怎样被持续跟踪 | 固定取景器，让主体和焦点框按同一偏移量移动。若要讲跟踪延迟，才把“主体已动、框还没跟上”做成独立状态 |
+| 顺序或归属发生了什么变化 | 排名互换时按实体绑定 key，勿按行号绑定。让标签随实体移动，固定轴和刻度。路径交叉遮挡时改用并排对照 |
+| 两张图究竟差在哪 | 可配准的前后图原位叠放，点击擦入上图。需要同时比较或交付静态版时并排放图，只移动强调标记 |
 
-<div data-pptx="shape" data-pptx-id="bar"
-     data-pptx-motion='{"effect":"reveal-in","direction":"left","durationMs":800,"trigger":"after-previous","delayMs":100,"order":2}'
-     style="width:400px;height:32px;background:#4e78bd"></div>
-```
+同一段可用连续两次 Morph 串起“总览 → 选中 → 细节”。**视差**靠同一时长内各层的位移差。例如 1600 宽画布上，远景左移 30px、近景左移 160px，检查边缘是否露底。移动距离改变速度，不改变起动时间。要让文字晚出现，把它放在独立控件上，使用下面的自动入场。无连续关系的章节可直接切换。
+
+浏览器用 WAAPI 预览，PPTX 使用原生动画。顺序播放检查中途遮挡、落点和下一次点击，分别核对静态输出。两端插值可能不同。
 
 ## 效果映射
 
@@ -63,16 +63,20 @@
 
 ## 跨页相同元素的平滑过渡
 
-**默认设计推荐：等尺寸移动。** 两页共享元素保持相同宽高；共享组内成员的相对位置、文字框宽高、字号和行距也保持稳定，避免把组缩放、文字重排与转场叠在一起。需要显著不同的尺寸或内容布局时，改用新控件和独立淡入/淡出。引擎仍具备尺寸插值能力，这里是更保守的创作建议，不是新增的强制尺寸校验，也不代表跨软件文字消失问题已根治。
+图片（含透明艺术字）可等比缩放，形状可改变位置和大小。优先复用同源、同裁切的高清图。共享文字和含文字的组优先平移，保持框宽高、字号、行距和内部布局稳定。改写标题时可保留不变的关键词，另设控件承接新文案。当前只支持对象匹配，不能指定按字、按词平滑或跨类型变形。
 
-可按实际表达需要主动添加本规范支持的页面切换与页内效果；不必等用户逐个指定，也不要求每页都有动画。尊重用户的静态输出偏好和目标格式限制。
-
-两页给同一类控件或同一组配置稳定 key：
+例如从缩略图推近到人像，以下两段分别放在相邻页面。第二页标注在转场结束后自动展开。
 
 ```html
-<div data-pptx-group="focus-card" data-pptx-shared="focus-card">
-  <!-- 两页保持宽高、文字规格与子控件结构一致，优先只改变位置 -->
-</div>
+<!-- 前页 -->
+<img data-pptx="image" data-pptx-id="sample" data-pptx-shared="portrait"
+     src="portrait.png" style="position:absolute;left:720px;top:200px;width:144px;height:144px;object-fit:cover">
+
+<!-- 后页 -->
+<img data-pptx="image" data-pptx-id="sample" data-pptx-shared="portrait"
+     src="portrait.png" style="position:absolute;left:100px;top:200px;width:500px;height:500px;object-fit:cover">
+<div data-pptx="text" data-pptx-id="note" style="position:absolute;left:660px;top:400px"
+     data-pptx-motion='{"effect":"reveal-in","direction":"left","trigger":"after-previous","durationMs":350}'>视线前方留白</div>
 ```
 
 在**后一页**的 deck.json 页面项中声明：
@@ -94,13 +98,29 @@
 - 共享目标暂不包含 raster 或媒体；包含这些内容的组也不作为共享目标
 - Morph 的中间帧由目标软件实现；不支持 Morph 的软件走文件中明确写入的 Fade 兼容分支
 
+### 旋转平滑
+
+照片从堆叠展开时，可让两侧照片分别从 −25°、25° 转正并移开，保持阅读文字水平。相邻两页复用同一张图和 shared key，后一页设置 Morph。每页只写落点。
+
+```html
+<!-- 前页 -->
+<img data-pptx="image" data-pptx-id="coast" data-pptx-shared="coast"
+     src="coast.png" style="position:absolute;left:480px;top:300px;width:420px;height:280px;rotate:-25deg">
+<!-- 后页 -->
+<img data-pptx="image" data-pptx-id="coast" data-pptx-shared="coast"
+     src="coast.png" style="position:absolute;left:96px;top:240px;width:600px;height:400px;rotate:0deg">
+```
+
+使用独立 CSS 属性 `rotate`，绕图片、形状或文字框中心旋转。需要相框随照片转动时，给相框单独的 key，保持两者中心与角度一致。浏览器按较短方向插值，PPTX 写入原生对象角度，由播放器决定路径。避免依赖整圈旋转、指定转向、3D 翻转或整组旋转。
+
 ## WPS 组内独立动画兼容性
 
 在本机 WPS 的对比验证中，同一份 Demo 的顶层编组效果可导入，但嵌套组内条形/数值的独立效果未出现在动画窗格；仅移除这两层图表编组后，条形和数值效果恢复显示。这是已观察到的导入兼容问题，不代表所有 PowerPoint/WPS 版本均不支持组内动画。
 
 - 面向 WPS 的逐条图表，使用无绘制样式的普通 div 排版，每个条形和数值仍显式声明为 shape/text，并独立声明动画；不要把这类排版容器标成原生 group
 - 需要整体入场的组件仍保留真实 group，并把效果加在顶层组上；不全局取消编组，也不把可编辑对象转成图片
-- inspect/export 对组内独立动画给出 `MOTION_GROUP_CHILD_COMPATIBILITY` 警告，但不强制展平或删除用户编组
+- inspect/export 对组内独立动画给出 `MOTION_GROUP_CHILD_COMPATIBILITY` 警告。可编辑原生动画导出默认解除独立动画目标的上层编组，保持对象层叠顺序；`conversion.json` 的 `ungroupedForMotion` 记录被解除的组 ID。静态导出和不含独立动画目标的组不受影响。
+- 若必须保留原始组层级，导出时传 `--keep-motion-groups`，并说明 WPS 的组内动画限制。
 - 动画窗格能识别效果，不等于已完成所有软件的实际放映验收
 
 ## 导出与静态参考
@@ -119,10 +139,9 @@ PDF/PNG 始终显示作者的完整静态布局，不是动画第一帧或最后
 
 `motion.json` 记录声明与实际应用的计划、时间线、控件/组 ID 和转场。verify 检查原生 preset、方向、目标、时长、延迟、点击分组、共享匹配名与 Morph/Fade 分支，并核对声明与输出对应关系。结构检查、浏览器播放和 LibreOffice 导入检查不能代替 PowerPoint/WPS 的实际放映验收。
 
-在 `init` 创建的项目中按上文声明添加效果；独立开发 Demo 不随 Skill 分发。
-
 ## 实现依据
 
+- [平滑动画设计参考](https://www.imyppt.com.cn/learn/ppt-smooth-animation-tips/)（连续构图、分层视差与对象配对）
 - [Microsoft：Morph 匹配与 !! 名称](https://support.microsoft.com/en-us/powerpoint/morph-transition-tips-and-tricks)
 - [Microsoft：animEffect 兼容说明](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oe376/a96dab70-2e72-4319-928d-0eb4b275ce58)
 - [PPT Master 的 PowerPoint 原生预设记录](https://github.com/hugohe3/ppt-master/blob/604ecdec8dd6a0405e1abdb49565430902373276/skills/ppt-master/scripts/pptx_animation_presets.json)：参考预设编号和方向的互操作行为；ChaosPPT 的共享合同、浏览器播放器和 XML 构建器在本项目实现

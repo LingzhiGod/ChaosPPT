@@ -1,9 +1,5 @@
 # Engine reference — v0.5
 
-Deck planning and visual review follow the built-in [design principles](design-principles.md): shared theme/masters, stable semantic encodings, task-based chart selection and whole-deck review. These guide Agent decisions and do not add automatic design checks to the renderer.
-
-Visible slide text follows the built-in [copy rules](copy-style.md), including master footers and chart labels. Production TODOs belong in `notes` or the handoff; sources and audience-relevant data labels retain their factual role. The renderer does not remove text by keyword.
-
 ## Invocation
 
 Replace `RUNNER` below with the absolute path of this skill's `scripts/run.mjs`; `PROJECT` is the deck directory, not the engine repository. Quote paths with spaces.
@@ -11,13 +7,17 @@ Replace `RUNNER` below with the absolute path of this skill's `scripts/run.mjs`;
 ```sh
 node RUNNER init PROJECT
 node RUNNER dev PROJECT --port 4173
-node RUNNER inspect PROJECT --json
-node RUNNER render PROJECT --slides cover,evidence --scale 2
-node RUNNER export PROJECT --format pdf,pptx --pdf-mode vector
+node RUNNER render PROJECT --incremental --json
+node RUNNER render PROJECT --slides cover,evidence --scale 2 --summary --json
+node RUNNER export PROJECT --format pdf,pptx --pptx-mode editable --summary --json
 node RUNNER verify PROJECT --json
 ```
 
 `--slides` supports inspect/render only and keeps manifest order, regardless of option order. `export` always builds all pages. `--scale` is 1–4 and affects PNG/PPTX resolution, not layout. PDF modes: `vector` (browser print, text where possible) and `raster` (one screenshot per page). Exit statuses: 0 success, 1 failed diagnostics/verification, 2 invocation/config/runtime error. Errors with `--json` are JSON on stdout. `dev` prints its URL and remains running until interrupted.
+
+`--summary` on inspect/render/export groups issues and returns nonblocking [design hints](constraints.md). Preview also validates explicit controls and produces overview sheets for multiple PNGs. Inspect writes nothing. Successful builds keep `report.json` and, in summary mode, `summary.json` under the output folder. Omit the flag for the original detailed response.
+
+`render --incremental` implies summary and processes the full manifest. It can reuse verified local static pages from a prior incremental preview. Changes to shared files, scale or manifest invalidate the cache. Dynamic pages and final exports render afresh. Use `render --summary` after system font changes or to force a refresh. Open `.chaosppt-preview/index.html` offline to filter hints and zoom to actual pixels.
 
 New projects use a two-page Chinese explicit-controls starter with a local OFL Noto Sans SC variable font. Keep its OFL notice when distributing the font. Installed skills carry the engine and dependencies in `assets/engine`; the repository installer prepares this bundle. If manually copying only the skill folder, set `CHAOSPPT_ENGINE` to an engine repository with dependencies installed.
 
@@ -99,7 +99,9 @@ dist/
   deck.pptx
 ```
 
-Each successful render/export replaces the entire engine-owned dist; rendering PNGs after exporting removes the old exports. Keep delivery builds separate or export again as the final command. An existing dist without the ownership marker is protected. A per-project lock prevents concurrent builders.
+`render` replaces only `.chaosppt-preview/`. Use `verify PROJECT --preview` for those PNGs. `export` replaces only `dist/`. By default `verify` checks the export if present, otherwise the preview. Both directories require the engine ownership marker before replacement. A per-project lock prevents concurrent builders.
+
+Check `TEXT_OVERLAP` warnings for intersecting text lines in distinct explicit text controls. The report names both controls and includes the intersection bounds. Use `data-allow-overlap` only on deliberate overlaps. Shapes, pictures and other occlusions still require visual review.
 
 `verify` checks source fingerprint, PNG hashes/dimensions, artifact hashes, PDF page count/size, PPTX slide order, embedded image hashes and full-page placement, plus native media bytes/relationships/posters/geometry. It does not open PowerPoint or compare rasterized PDF pixels. `partial: true` indicates a selected-page build. Notes and source strings are written into PPTX notes; metadata does not automatically add visible citations to page content.
 
@@ -141,7 +143,7 @@ Opt in with a boolean HTML attribute. Unmarked elements keep their existing flat
 - The PPTX background excludes the static media pixels but preserves the underlying CSS background. This prevents a GIF's frozen first frame leaking through later transparent frames.
 - Browser controls/autoplay/muted/loop attributes govern HTML preview only. Native MP4 uses the presentation app's playback controls; autoplay, audio settings and loop are not mapped from HTML. GIF animation is a slideshow-view capability and varies across apps/versions; edit view may display one frame.
 - A PPTX contains the actual local media, not a network link. No separate video files are needed by its recipient. `dist/media/` stores source bytes and captured posters for verification; build.json records each media object's geometry and hash plus a separate slide background.
-- `verify` checks embedded MP4/GIF and poster hashes, native relationships, object counts and positions. It is not a native PowerPoint/WPS playback test. Confirm playback in the target app before an important presentation.
+- `verify` checks embedded MP4/GIF and poster hashes, native relationships, object counts and positions. It is not a native PowerPoint/WPS playback test. Record actual client playback separately when requested.
 
 Supply your own local MP4/GIF files and MP4 poster using the declarations above. ffmpeg is not required by the export engine.
 
@@ -166,7 +168,7 @@ Inspect `dist/conversion.json`: per-page text/shape/image/fallback/media counts,
 
 `dist/editable/` holds the scene JSON and captured assets; build.json records their hashes. `verify` additionally parses actual PPTX objects and checks scene hashes, object order/types/positions, text content/font size, image bytes and native media links. It is structural verification, not a pixel-diff or semantic understanding test.
 
-Fonts are NOT embedded in editable PPTX. Install the reported font families on the target presentation machine; otherwise substitution, changed spacing or missing glyphs can occur. The bundled example font may be loaded by HTML without being installed for Office. Inspect native PPTX with the same fonts available. PNG/PDF remain useful browser references, not evidence that the native PPTX looks identical. Use compatible mode when appearance takes priority.
+Fonts are NOT embedded in editable PPTX. Install the reported font families on the target presentation machine; otherwise substitution, changed spacing or missing glyphs can occur. The bundled example font may be loaded by HTML without being installed for Office. For a requested client test, check the native PPTX with the same fonts available. PNG/PDF remain useful browser references, not evidence that the native PPTX looks identical. Use compatible mode when appearance takes priority.
 
 Editable export provides native text/basic shapes/pictures; native data charts/tables, SVG path editing, automatic font embedding remain separate future features; declared native motion/transitions are described in [motion.md](motion.md).
 

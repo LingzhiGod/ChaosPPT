@@ -20,7 +20,9 @@ New pages use `.slide[data-pptx-layout="controls"]`. Every visible object has `d
 </section>
 ```
 
-`data-pptx-group="card"` aliases `data-pptx="group" data-pptx-id="card"`. Nested groups work. Group/layout containers are unpainted: backgrounds and borders belong to explicit shape controls or to a text control's own fill/border. Use DOM order for stacking; non-auto z-index and transforms are rejected. Controls are isolated paint units, matching the atomic stacking behavior of native PPT objects.
+`data-pptx-group="card"` aliases `data-pptx="group" data-pptx-id="card"`. Nested groups work. Keep group/layout containers unpainted and use DOM order for stacking. Non-auto z-index and CSS `transform` are rejected.
+
+For native rotation use the standalone CSS property `rotate: -12deg` on a block image, shape or text control. Keep the default center pivot and both the original image box and rotated artwork on the slide. Group members can rotate individually. See [rotation with Morph](motion.md#旋转平滑).
 
 ## Control types
 
@@ -36,6 +38,10 @@ New pages use `.slide[data-pptx-layout="controls"]`. Every visible object has `d
 Shape geometry is inferred from uniform CSS corner radius or explicitly set by `data-pptx-shape="rect|roundRect|ellipse"`. Ellipse gets border-radius:50% in the runtime stylesheet. The geometry and CSS must agree. Native data charts/tables are not yet declared control types; use a deliberate raster control when needed.
 
 ## Text is one frame, not a group of fragments
+
+For a centered single-line badge or button, set `text-align: center; align-content: center; white-space: nowrap` on the text control itself. Use symmetric padding and a block or inline-block box. Editable export centers the native text frame vertically and uses single line spacing for these labels. Ordinary paragraphs keep their authored line height.
+
+For editable export the engine samples rendered Latin and East Asian glyphs separately and writes the dominant font for each script to the same text run. Review `fontRequirements` on the target computer. For independently animated children, the WPS workaround removes their ancestor groups unless `--keep-motion-groups` is supplied. See [motion](motion.md).
 
 Use one text control for the whole intended text box. Inline spans may set font family, size, bold/italic, color, tracking, underline/strike. Use br for explicit paragraph breaks; normal browser wraps are left to the single native text frame, so editing can reflow. Inline `<p>`, positioned spans, nested controls and independent run padding/margins are rejected rather than split into extra objects. Text controls may have a solid fill/uniform border/corner radius and padding in that same single shape.
 
@@ -59,8 +65,8 @@ Raster content is isolated and captured with transparency, then alpha-trimmed wi
 
 ```sh
 node RUNNER init PROJECT
-node RUNNER inspect PROJECT --json
-node RUNNER export PROJECT --pptx-mode editable
+node RUNNER render PROJECT --incremental --json
+node RUNNER export PROJECT --pptx-mode editable --summary --json
 node RUNNER verify PROJECT --json
 ```
 

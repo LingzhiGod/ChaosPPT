@@ -39,8 +39,8 @@ node src/cli.js dev ../my-deck --port 4173
 在另一个终端中检查并导出：
 
 ```sh
-node src/cli.js inspect ../my-deck --json
-node src/cli.js export ../my-deck --format pdf,pptx --pptx-mode editable
+node src/cli.js render ../my-deck --incremental --json
+node src/cli.js export ../my-deck --format pdf,pptx --pptx-mode editable --summary --json
 node src/cli.js verify ../my-deck --json
 ```
 
@@ -55,7 +55,7 @@ npm run install-skill
 node scripts/install-skill.mjs /absolute/path/to/skills/chaosppt
 ```
 
-默认安装到 `$CODEX_HOME/skills/chaosppt`；未设置 `CODEX_HOME` 时使用 `~/.codex/skills/chaosppt`。安装器会复制 Skill、引擎、模板及锁文件，并安装运行依赖和 Chromium。
+默认安装到 `$CODEX_HOME/skills/chaosppt`；未设置 `CODEX_HOME` 时使用 `~/.codex/skills/chaosppt`。安装器复制 Skill、引擎、模板及锁文件并安装依赖。Windows 上若未安装 Playwright 对应的 Chromium 且已有 Microsoft Edge，可直接使用 Edge，安装器会跳过 Chromium 下载。其他情况使用 Playwright 的 Chromium。
 
 安装后可以请求：
 
@@ -67,7 +67,9 @@ node scripts/install-skill.mjs /absolute/path/to/skills/chaosppt
 
 ## 推荐设计流程
 
-**任务与大纲 → 美学方向 → 配色/背景 → 字体层级 → 共享主题 → 代表页 → 全稿 → 一致性审阅**
+**大纲与动作 → 视觉方向 → 共享主题 → 播放代表段落 → 全稿审阅 → 编译与验证**
+
+放映稿从大纲阶段选择值得演示的变化。生成素材前安排起止构图和独立图层，首轮样稿就播放关键段落。用户指定静态或只需要 PDF 时跳过动效设计。
 
 在开始第一张页面的视觉设计前：
 
@@ -79,9 +81,7 @@ node scripts/install-skill.mjs /absolute/path/to/skills/chaosppt
 
 Skill 还包含图表选型、数据编码、可读性和文案规范：短标题、标签、要点和独立短句默认不加句号；不额外附加制作占位与防御性小字，必要来源和业务信息按语境保留。
 
-这些是 **Agent 的创作与审阅规则**，不是已经实现的自动审美校验器。
-
-详细参考：[设计流程](skills/chaosppt/references/design-workflow.md) · [设计原则](skills/chaosppt/references/design-principles.md) · [文案规则](skills/chaosppt/references/copy-style.md)
+详细参考：[设计流程](skills/chaosppt/references/design-workflow.md) · [图表选型](skills/chaosppt/references/design-principles.md) · [内容与版面约束](skills/chaosppt/references/constraints.md)
 
 ## 控件模型
 
@@ -123,6 +123,7 @@ Skill 还包含图表选型、数据编码、可读性和文案规范：短标�
 - 未标记容器可以使用 Grid/Flex 布局，但不能直接承载可见文字、背景、边框等内容
 - 编组背景应另设 shape 控件；文本控件本身可以有受支持的填充、边框和 padding
 - 文本框内使用文字、`span`、`b/strong`、`i/em`、`u`、`s/strike`、`br`，不嵌套其他控件
+- 单行标签在文本控件上设置 `text-align: center; align-content: center; white-space: nowrap` 和对称内边距。可编辑导出使用原生水平及垂直居中、单倍行距。旧模板中贴合文字宽高的单行底色标签也会自动居中。
 - 不支持的显式结构返回 `CONTROL_INVALID`，不再静默拆成大量碎片或图片
 
 详见 [控件契约](skills/chaosppt/references/controls.md)。
@@ -209,6 +210,7 @@ my-deck/
   slides/            页面 HTML
   masters/           可选母版
   assets/            本地字体、图像、脚本、媒体和数据
+  .chaosppt-preview/ render 生成的预览图与诊断记录
   dist/              引擎生成的输出，不保存源文件
 ```
 
@@ -224,7 +226,7 @@ dist/
   media/             使用媒体时的原文件与封面
 ```
 
-实际文件取决于命令和导出格式。**成功的 render/export 会替换整个引擎专属 dist**；只运行 render 会移除旧的 PDF/PPTX。需要保留两个版本时，先复制到项目目录之外。失败的 export 保留上一份产物；无引擎标记的既有 dist、文件或符号链接受保护。
+`render` 仅替换 `.chaosppt-preview/`，单页预览也会保留已导出的 PDF/PPTX。`export` 成功后替换整个 `dist/`，失败时保留上一次导出。两种输出都要求已有目录带有引擎标记，且不能是符号链接。
 
 ## 命令与检查
 
@@ -237,7 +239,17 @@ dist/
 | `export`  | 导出 PDF/PPTX 与参考 PNG               |
 | `verify`  | 对已生成产物进行结构和完整性验证       |
 
+### 一次预览与精简反馈
+
+- `render PROJECT --incremental --json` 一次生成预览、控件诊断和多页总览。打开 `.chaosppt-preview/index.html` 可离线筛选待审页、翻页、按原始像素放大。多页总览 `overview-*.png` 每张最多 24 页。
+- `--incremental` 隐含 `--summary`，仅用于全稿预览。上一次增量预览成功后，未变的本地静态显式控件页可复用。更改主题、共享资源、清单或分辨率会刷新全稿。脚本、媒体或远程内容应全量检查。更换系统字体后用 `render PROJECT --summary` 强制重新测量。正式编译始终全量执行。
+- `inspect`、`render`、`export` 支持 `--summary`。相同报错按控件与原因合并，保留受影响页及首例样式线索。预览及成功导出同时保存 `summary.json` 和 `report.json`。省略精简与增量参数可获得原有完整返回值。摘要预览额外检查显式控件，兼容导出仍可直接使用浏览器布局。
+- `review` 提示图注复述、反复出现的说明、小字、极短末行、同类标题与背景变体、连续相似的主体布局。判断基于显式控件、ID、尺寸及页面 `purpose`，不会识别图片内文字。三页及以上的完整稿件另提示无动画或全淡化。提示不自动改稿或阻断编译，按实际演示任务判断。
+
 - `--slides id1,id2` 仅用于 inspect/render，保持 manifest 页序；export 始终导出完整文稿
+- `verify` 优先检查正式导出，只有预览时检查预览。`verify --preview` 指定检查最近一次 render。
+- `TEXT_OVERLAP` 警告会给出两个显式文本控件的 ID 和交叠区域。确认是刻意叠字时，可给对应控件加 `data-allow-overlap`。这项检查只比较文本行，不检查图片遮挡。
+- 可编辑模式按浏览器实际使用的字体分别写入西文和东亚文字字体。目标电脑仍需安装相应字体。
 - `--scale 1..4` 控制截图分辨率，不改变逻辑布局
 - `--json` 输出机器可读结果；退出码 0 为成功、1 为检查/验证失败、2 为参数/配置/运行错误
 - inspect 检查显式声明；editable 导出阻止非法控件，compatible 不要求原生控件映射成立
@@ -275,11 +287,13 @@ package*.json     运行依赖与锁文件
 
 ## 安装后验证与许可
 
-使用快速开始中的 `init → inspect → export → verify` 检查实际运行。`verify` 是用户产物完整性检查，属于运行功能；开发测试与内部验证报告不随本仓库分发。
+使用快速开始中的 `init → render --incremental → export → verify` 检查实际运行。开发测试与内部验证报告不随本仓库分发。
 
 默认模板随附 [Noto Sans SC 字体的 OFL 许可](templates/controls/assets/OFL.txt)，分发字体时保留该文件。引擎依赖的许可由各依赖包提供。
 
 ## 控件动画与跨页平滑过渡（v0.5）
+
+WPS 导入时会遗漏部分组内动画。导出可编辑 PPTX 原生动画时，引擎默认解除独立动画目标的上层编组，按原顺序保留子对象及无关编组。`dist/conversion.json` 的 `ungroupedForMotion` 列出解除的组 ID。若要保留这些组，使用 `--keep-motion-groups` 并在目标软件中确认播放。给顶层组整体加动画或使用 `--motion-mode static` 都会保留原有编组。
 
 ```html
 <div
@@ -294,6 +308,7 @@ package*.json     运行依赖与锁文件
 - `fly-in/out` → 网页平移 / PPT 原生 Fly
 - `reveal-in/out` → 网页裁切揭示/擦除 / PPT 原生 Wipe，适合条形与面板
 - `data-pptx-shared="key"` + 后一页 `transition:{"effect":"morph","durationMs":900}` → 网页共享元素过渡 / PPT 原生 Morph
+- 图片、形状、文字框可用独立 CSS 属性 `rotate: -15deg` 设置中心旋转，跨页可与位移和缩放同时进行。见[旋转平滑示例](skills/chaosppt/references/motion.md#旋转平滑)
 
 同一配置驱动双方的目标、方向、时长、延迟、点击顺序。编组是原子目标；不同时动画组及其后代。完整参数、限制与示例见 [动画契约](skills/chaosppt/references/motion.md)。
 
