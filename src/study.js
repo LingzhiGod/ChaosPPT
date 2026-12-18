@@ -1,7 +1,6 @@
-import {readFile,writeFile,mkdir} from "node:fs/promises";
+import {writeFile,mkdir} from "node:fs/promises";
 import path from "node:path";
-import {unzipSync} from "fflate";
-import {parsePart,children,child,attr,descendants,internalLinks,speakerNotes,bodyText} from "./presentation-parts.js";
+import {readPresentation,parsePart,children,child,attr,descendants,internalLinks,speakerNotes,bodyText} from "./presentation-parts.js";
 import {writeCatalog} from "./study-catalog.js";
 import {readMotion,representativePages} from "./study-motion.js";
 import {geometry} from "./study-geometry.js";
@@ -11,13 +10,7 @@ import {readTable,readChart} from "./study-data.js";
 // external relationships, or use archive filenames as output paths.
 export async function study(input,out) {
   if (!out) throw Error("Use study source.pptx --out NEW_DIRECTORY");
-  let total=0;
-  const parts=unzipSync(await readFile(input),{filter:f=>{
-    if (!/^ppt\//.test(f.name)) return false;
-    total+=f.originalSize;
-    if (total>512*1024*1024) throw Error("Presentation exceeds 512 MiB unpacked");
-    return true;
-  }});
+  const parts=await readPresentation(input);
   const parse=file=>parsePart(parts,file);
   const targets=links=>new Map(links.map(r=>[r.id,r.target]));
   const main="ppt/presentation.xml",doc=parse(main),rels=targets(internalLinks(parts,main));
