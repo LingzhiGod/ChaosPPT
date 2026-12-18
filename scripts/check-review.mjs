@@ -20,6 +20,7 @@ const slides = Array.from({length:5},(_,i)=>{
     ]}};
 });
 const report = {slides,ok:true};
+// Variant names alone do not establish a visible flash.
 const codes = r=>compactReport(r).review.map(s=>s.code);
 assert.deepEqual(codes(report),["LIMITED_STYLE_COVERAGE","DOMINANT_MOTION","REPEATED_MOTION"]);
 assert.equal(compactReport(report).reviewCoverage.headingCompared,0);
@@ -33,6 +34,22 @@ for (const s of slides) {
 slides[4].review.heading="B";
 assert.equal(compactReport(report).reviewCoverage.headingCompared,5);
 assert.deepEqual(codes({...report,motionMode:"static"}),["TITLE_VARIANT"]);
+function sequence(order,themePolicy,partial=false){
+  return compactReport({ok:true,partial,themePolicy,slides:[...order].map((v,index)=>{
+    const id="s"+(index+1);
+    return {slideId:id,issues:[],review:{id,index,variant:v,background:v==="d"?"001725":"FAF6ED",roles:[],notes:[]}};
+  })});
+}
+const order="ddllldllddlllllllddllldlldlldd";
+const mixed=sequence(order);
+assert.equal(mixed.theme.switches,12);
+assert.equal(sequence([...order].sort().join("")).theme.switches,1);
+assert(mixed.review.some(h=>h.code==="THEME_SWITCH_FREQUENCY"));
+assert(mixed.review.some(h=>h.code==="ISOLATED_THEME_PAGE"&&h.slides.includes("s6")));
+assert(!sequence(order,{policy:"free"}).review.some(h=>h.code==="BACKGROUND_LUMINANCE_JUMP"));
+assert(!sequence("ldl",{policy:"section",boundaries:["s2","s3"]}).review.length);
+assert(sequence("ldl",{policy:"single",palette:["#FAF6ED"]}).review.some(h=>h.code==="GLOBAL_PALETTE_DRIFT"));
+assert.equal(sequence(order,{},true).theme,undefined);
 const waves=slides.map((s,i)=>({...s,motion:{...s.motion,events:Array.from({length:100},
   (_,j)=>({effect:"reveal-in",trigger:j?"with-previous":"on-click",step:1,
     durationMs:240,startMs:j*(i+20)}))}}));

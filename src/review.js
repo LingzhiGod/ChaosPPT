@@ -1,3 +1,4 @@
+import {themeReview} from "./theme-review.js";
 import {composition,visualAdvice} from "./visual-review.js";
 // Design hints never change diagnostic status. Keep measurements in the local report.
 function groups(items, key) {
@@ -54,6 +55,7 @@ export function pageReview(scene, slide, index, design) {
     })),
     layout: body.length >= 3 ? grid : null,
     background: scene.background?.color,
+    textColors:[...new Set(texts.map(n=>n.style.color.color))],
     heading: title && title.bounds.y < height * .25 ?
       [title.style.fontFace, title.style.fontSize, title.style.bold, title.style.color.color].join("/") : null,
     notes: notes.map(n => ({
@@ -208,6 +210,11 @@ export function compactReport(report, conversion = []) {
     }),
   };
   summary.review = reviewDeck(slides, summary);
+  if(!partial){
+    const theme=themeReview(slides.map(s=>s.review).filter(Boolean),report.themePolicy);
+    summary.theme=theme.summary;
+    summary.review.push(...theme.advice);
+  }
   if(report.comparisons?.length) {
     summary.comparisons="comparisons.json";
     summary.review.push(...report.comparisons.flatMap(c=>c.hints));

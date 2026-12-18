@@ -21,7 +21,7 @@ export async function previewCache(project, files, temp, scale) {
     "src/preview.js", "src/review.js", "src/diagnostics.js", "src/editable/controls.js",
     "src/motion/contract.js", "src/motion/browser.js", "src/project.js",
     "src/design/compile.js", "src/design/schema.js", "src/design/dsl.js", "src/design/audit.js",
-    "src/visual-review.js","src/design/arrange.js", "src/design/templates.js", "src/design/paint.js", "src/design/repeat.js", "src/design/geometry.js",
+    "src/visual-review.js","src/theme-review.js","src/design/arrange.js", "src/design/templates.js", "src/design/paint.js", "src/design/repeat.js", "src/design/geometry.js",
   ].map(async f => hash(await readFile(path.join(engineRoot, f)))));
   const common = hash(JSON.stringify([shared, manifest, engine, scale]));
   const prior = new Map();
