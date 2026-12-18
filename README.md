@@ -4,7 +4,7 @@
 
 ChaosPPT 包含一个给 Agent 用的设计 Skill 和一套可独立运行的本地引擎。Agent 决定讲什么、画面如何构成、观众该跟随哪个变化。引擎负责计算布局、生成预览、检查问题，并把文字、形状、图片、编组和动画写入 PPTX。
 
-**v0.7.1 · preview** · Node.js 20+ · Playwright · 预览与编译无需启动 PowerPoint 或 WPS
+**v0.7.2 · preview** · Node.js 20+ · Playwright · 预览与编译无需启动 PowerPoint 或 WPS
 
 [安装 Skill](#安装-skill) · [快速开始](#快速开始) · [两页动效示例](#两页动效示例) · [预览与改稿](#预览与改稿) · [导出模式](#导出模式) · [更新日志](CHANGELOG.md)
 
@@ -16,6 +16,21 @@ ChaosPPT 包含一个给 Agent 用的设计 Skill 和一套可独立运行的本
 2. 翻新时用 `node src/cli.js study original.pptx --out ../study --json` 提取原稿对象与图片。输出目录需要尚未创建。参考[原稿分析](skills/chaosppt/references/redesign.md)和[分层重建](skills/chaosppt/references/visual-reconstruction.md)选择保留项。
 3. 用[参数组件与空间布局](skills/chaosppt/references/components.md)复用内容和动画。用[图形与素材属性](skills/chaosppt/references/paint.md)表达渐变、贝塞尔轮廓、光影、纹理、图集和九宫格拉伸。
 4. 用 `render ../my-deck --boards --json` 对比参考、实渲、隐藏文字的构图和点击状态。[视觉审阅](skills/chaosppt/references/visual-review.md)提供可量化提示，审美和内容取舍由设计者判断。
+
+### 0.7.2 的原稿保护与整稿审阅
+
+```sh
+node src/cli.js capabilities --task beautify
+node src/cli.js study original.pptx --out ../source-study --json
+node src/cli.js init ../restyle --source dsl --visual --task beautify
+node src/cli.js verify edited.pptx --original original.pptx --project ../restyle --json
+```
+
+- **先确定编辑范围。** `--task` 支持 create、beautify、redesign、reconstruct、adapt。项目根目录的 [workflow.json 配置](skills/chaosppt/references/workflow.md) 管理保护项和主题约定。不带此选项的既有工程保持原流程。
+- **先看难页。** `study` 推荐有代表性的原稿页，处理嵌套编组的旋转和翻转。逐页 JSON 可查动画目标、路径和画布外对象。动画关联仅表示文件记录。
+- **先验再交付。** 上例用于比对已编辑的副本。当前没有直接改写原稿的增量编辑器。`beautify` 默认核对页序、文字、图片及裁切、对象关系、表格、图表、超链接、备注和动画。段落变化另报，`motionReview` 标出需复看的动画目标。严格比对可能报告应用重写的对象 ID，范围不含母版继承和实际 Office 播放。
+- **工程编译。** 对受保护工程，`export` 和 `verify` 都要传 `--original original.pptx`，导出格式包含 PPTX。交付验证失败会保留原 dist。局部视觉建议不拦截导出。
+- **按顺序看整套。** `render --boards` 在 `art-review.html` 显示主题序列，检查跨页亮度、单页跳变和项目指定颜色。补充中文孤字、紧邻文字和纯色低对比度提示。用 `export --summary` 查看复看材料是否过期，结合 [视觉审阅](skills/chaosppt/references/visual-review.md) 做最终判断。
 
 ### 0.7.1 的翻新与录课工作流
 
