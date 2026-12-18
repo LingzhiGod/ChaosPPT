@@ -4,7 +4,7 @@
 
 ## 代表页审阅
 
-填写等号右侧。模式选 explore（创作）、redesign（翻新）或 fixed（小改或指定方案）。交付选 live 或 static。代表页写页面 ID，逗号分隔。方案填写工程内两张概念图的相对路径。字幕预留可选，单位为画布底部像素。
+填写等号右侧。模式沿用 workflow.json 的 create、beautify、redesign、reconstruct 或 adapt，也兼容 explore 和 fixed。交付选 live 或 static。代表页写页面 ID，逗号分隔。方案填写工程内两张概念图的相对路径。字幕预留可选，单位为画布底部像素。
 
 - 模式 =
 - 交付 =

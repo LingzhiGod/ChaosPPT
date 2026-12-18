@@ -1,9 +1,15 @@
 # 从参考到实渲
 
-阅读 `summary.json` 时先看 `direction.coverage`。没有绑定参考图会提示 `NO_REFERENCE_IMAGE`。打开 `art-review.html` 比较候选和实渲，拿掉文字后再看内容关系是否还成立。
+完整执行 `render PROJECT --boards --json`，从 `art-review.html` 顶部按翻页顺序看明暗，再点进具体页面。`summary.json` 中 `theme.measured` 是相邻底色可比较的对数，`theme.changes` 列出切换前后、亮度差和例外。`direction.recheck` 列出建议复看的页。局部预览不会推断全稿节奏。
+- `THEME_SWITCH_FREQUENCY`、`BACKGROUND_LUMINANCE_JUMP` 和 `ISOLATED_THEME_PAGE` 提醒连续跳变。先查整套的主题约定，再看相邻三页。统一感可来自字形、形状、材质和运动，允许主体位置、留白和阅读路径发生变化。
+- `UNPLANNED_VARIANT`、`GLOBAL_PALETTE_DRIFT` 对照 [workflow.json](workflow.md) 的主题和颜色范围。底色来自场景属性，满版摄影、渐变与透明叠加仍需看图。
+- `CJK_ORPHAN`、`TIGHT_TEXT_GAP`、`LOW_TEXT_CONTRAST` 给出浏览器文字控件的局部线索。检查换行、留白和实际底色。对比度仅采样可识别的实色，不能替代 WPS 放映复核。
+
+再看 `direction.coverage`。没有绑定参考图会提示 `NO_REFERENCE_IMAGE`。打开 `art-review.html` 比较候选和实渲，拿掉文字后再看内容关系是否还成立。
 - `SIMILAR_READING_LAYOUT` 按文字与图像的空间分布聚类。检查连续换标题却没改变阅读路径的页面。
 - `TEXT_AND_RULES` 提醒复看主要靠文字与细线承载的段落。若留白服务于讲述，可以保留。
 - `SINGLE_BEAT_MOTION` 提醒复看多数动作同时出现的整稿。按 `cues.md` 逐次推进，核对讲述、对象变化和停顿。无需为消除提示添加无关效果。
+- `export --summary` 的 `delivery.boards` 记录复看材料状态。`missing`、`partial`、`not-boards`、`stale-or-invalid` 时重新做整稿 boards，`pending` 时看 `direction.pending`，`recorded` 仍需人或 Agent 判断效果。
 - `SUBTITLE_AREA` 只核对已声明的底部预留区内的文本框。另看原图、图表及运动途中是否被遮挡。
 
 ```text
