@@ -3,8 +3,25 @@ import {mkdtemp,readFile,rm,writeFile} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {zipSync,strToU8} from "fflate";
+import {geometry} from "../src/study-geometry.js";
+import {parsePart} from "../src/presentation-parts.js";
 import {study} from "../src/study.js";
 
+const parent=[1,0,0,1,0,0];
+function frame(flags,x,y,w,h,extra="",matrix=parent) {
+  const xf='<xfrm '+flags+'><off x="'+x+'" y="'+y+'"/><ext cx="'+w+'" cy="'+h+'"/>'+extra+'</xfrm>';
+  return geometry(parsePart({test:strToU8(xf)},"test"),matrix);
+}
+const local='<chOff x="10" y="30"/><chExt cx="100" cy="100"/>';
+const mirrored=frame('flipH="1"',100,200,200,100,local);
+assert.deepEqual(frame("",20,40,10,20,"",mirrored.children).info.box,[260,210,20,20]);
+const nested=frame('flipV="true"',20,40,50,50,local,mirrored.children);
+assert.deepEqual(frame("",10,30,20,10,"",nested.children).info.box,[260,255,20,5]);
+const turned=frame('rot="5400000"',100,200,200,100,local);
+assert.deepEqual(turned.info.visualBox,[150,150,100,200]);
+assert.deepEqual(frame("",20,40,10,20,"",turned.children).info.box,[220,170,20,20]);
+const spin=frame('rot="2700000" flipH="1"',0,0,100,100);
+assert.deepEqual(spin.info.visualBox,[-21,-21,141,141]);
 const root=await mkdtemp(path.join(os.tmpdir(),"chaos-study-"));
 const part=(name,contents)=>[name,strToU8(contents)];
 const body=s=>'<txBody><p><r><t>'+s+'</t></r></p></txBody>';
