@@ -45,6 +45,11 @@ try{
   assert.deepEqual(result.changes,[{slide:1,field:"paragraphs",blocking:false}]);
   assert.deepEqual(result.motionReview,[{slide:1,ids:["o1"]}]);
   assert(!(await compareSource(original,copy,{paragraphs:true})).ok);
+  const frame='<spPr><xfrm><off x="1" y="1"/><ext cx="10" cy="10"/></xfrm></spPr>';
+  const pair=xml.replace('<spPr><xfrm><off x="1"/></xfrm></spPr>',frame).replace("<blipFill>",frame+"<blipFill>");
+  await writeFile(copy,fixture(pair));
+  assert.deepEqual((await compareSource(original,copy)).motionReview[0].coincident,[["o1","o2"]]);
+  assert.deepEqual((await compareSource(copy,copy)).motionReview,[]);
   const root=path.join(dir,"project");
   await initProject(root,"dsl");
   await initWorkflow(root,"beautify");

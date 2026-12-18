@@ -1,4 +1,5 @@
 import {createHash} from "node:crypto";
+import {geometry} from "./study-geometry.js";
 import {attr,child,children,descendants,parsePart,readPresentation,relationships,speakerNotes} from "./presentation-parts.js";
 
 const hash=data=>createHash("sha256").update(data).digest("hex");
@@ -60,7 +61,24 @@ function snapshot(parts){
       }));
     const animations=[...signatures(slide,"timing"),...signatures(slide,"transition")];
     const targets=new Set(descendants(slide,"spTgt").map(n=>attr(n,"spid")));
-    const moved={};
+    const moved={},frames=new Map();
+    // Equal frames can be intentional replacements. Flag only new coincidences
+    // involving an animated object, never treat this as proof of a playback bug.
+    function locate(parent,matrix){
+      for(const o of children(parent).filter(n=>shapeTags.has(n.localName))){
+        const xf=child(child(o,"spPr")??child(o,"grpSpPr")??o,"xfrm");
+        const placement=geometry(xf,matrix);
+        if(o.localName==="grpSp") locate(o,placement.children);
+        const box=placement.info.visualBox;
+        if(!box||!box[2]||!box[3]) continue;
+        const key=box.join(",");
+        if(!frames.has(key)) frames.set(key,new Set());
+        frames.get(key).add(id(o));
+      }
+    }
+    locate(tree,[1,0,0,1,0,0]);
+    const coincidences=[...frames.values()].filter(g=>g.size>1&&[...g].some(k=>targets.has(k)))
+      .map(g=>[...g].map(k=>"o"+k).sort());
     for(const o of shapes){
       if(!targets.has(id(o))) continue;
       const transforms=[];
@@ -73,7 +91,7 @@ function snapshot(parts){
     const fields={slideOrder:[attr(entry,"id"),file],text,paragraphs,objects,images,imageCrop,
       tables,charts,animations,hyperlinks,notes:speakerNotes(parts,file)};
     return {fields:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,digest(v)])),
-      moved,counts:{objects:objects.length,pictures:shapes.filter(o=>o.localName==="pic").length,
+      moved,coincidences,counts:{objects:objects.length,pictures:shapes.filter(o=>o.localName==="pic").length,
         tables:tables.length,charts:charts.length,hyperlinks:hyperlinks.length}};
   });
 }
@@ -97,7 +115,9 @@ export async function compareSource(original,output,preserve=strictPreserve){
     }
     if(!a[i]||!b[i]) continue;
     const ids=Object.keys(a[i].moved).filter(k=>a[i].moved[k]!==b[i].moved[k]);
-    if(ids.length) motionReview.push({slide,ids});
+    const before=new Set(a[i].coincidences.map(g=>g.join(",")));
+    const coincident=b[i].coincidences.filter(g=>!before.has(g.join(",")));
+    if(ids.length||coincident.length) motionReview.push({slide,ids,...(coincident.length?{coincident}:{})});
   }
   for(const change of changes) change.blocking=!!preserve[change.field];
   return {ok:!changes.some(c=>c.blocking),original:total(a),output:total(b),

@@ -27,4 +27,4 @@
 - 直接改已有 PPTX 时，0.7.2 提供分析和对照，尚无原稿增量编辑器。保留原件，用能保留对象的编辑工具改副本。不要用初始化的示例页覆盖原稿。对副本运行 `verify RESULT.pptx --original SOURCE.pptx --project PROJECT --json`。省略 --project 使用默认严格比较。
 - 从设计工程编译时，受保护交付必须包含 PPTX。原件放在生成目录之外。`export PROJECT --format pptx --summary --original SOURCE.pptx` 在发布前比对，失败保留上次 dist。用相同原件运行 `verify PROJECT --original SOURCE.pptx`。原始对象 ID、关系和图表部件均可能在重建时改变，严格美化宜直接编辑副本。
 
-先处理 changes 中 blocking 为真的项目，再检查 motionReview 中移动或缩放的目标。对象标识、页序关系和 XML 比较偏严格，即使应用重写编号也可能报差异。仅比较页面直接对象和所列关联，未验证母版继承、媒体实际播放、字体替代和 Office 动态画面。缺少这些验证时不能宣称视觉完全一致。
+先处理 changes 中 blocking 为真的项目，再检查 motionReview 中移动或缩放的目标。coincident 标出新增的完全重合对象组，其中至少有一个动画目标。逐步确认是有意替换还是意外遮挡。对象标识、页序关系和 XML 比较偏严格，即使应用重写编号也可能报差异。仅比较页面直接对象和所列关联，未验证母版继承、媒体实际播放、字体替代和 Office 动态画面。缺少这些验证时不能宣称视觉完全一致。
