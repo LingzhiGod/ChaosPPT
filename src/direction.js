@@ -42,12 +42,12 @@ export async function brief(root) {
     if(m&&m[2].trim()) fields.set(m[1].trim(),m[2].trim());
   }
   const mode=fields.get("模式");
-  if(!["explore","redesign","fixed"].includes(mode)) pending.push("模式");
+  if(!["explore","create","beautify","redesign","reconstruct","adapt","fixed"].includes(mode)) pending.push("模式");
   if(!["live","static"].includes(fields.get("交付"))) pending.push("交付");
   for(const key of ["核心关系","保留依据","代表页","选择依据","独立复看"])
     if(!fields.has(key)) pending.push(key);
   if(fields.get("交付")==="live"&&!fields.has("动作与停顿")) pending.push("动作与停顿");
-  if(mode==="explore"||mode==="redesign"){
+  if(mode==="explore"||mode==="create"||mode==="redesign"){
     if(!fields.has("构图差异")) pending.push("构图差异");
     for(const key of ["方案 A","方案 B"]) {
       const file=fields.get(key);
@@ -82,7 +82,7 @@ export async function directionBoard(temp,project,images,report,summary,plan) {
   const matched=[...new Set(pairs.filter(c=>c.objects.length).map(c=>c.id))];
   const coverage={pages:images.length,referencePages:referenced.length,referenceFrames:refs.length,
     objectPages:matched.length,uncompared:ids.filter(id=>!referenced.includes(id)&&!matched.includes(id))};
-  if(fields.get("模式")==="redesign") for(const id of sample)
+  if(["beautify","redesign","reconstruct","adapt"].includes(fields.get("模式"))) for(const id of sample)
     if(!referenced.includes(id)&&!matched.includes(id)) pending.push("代表页缺少原稿或预期对象 "+id);
   const reserve=Number(fields.get("字幕预留")??0);
   if(!(reserve>=0&&reserve<project.manifest.size.height)) pending.push("字幕预留超出画布范围");
@@ -93,6 +93,18 @@ export async function directionBoard(temp,project,images,report,summary,plan) {
   }
   summary.direction={status:pending.length?"pending":"recorded",pending,coverage,viewer:"art-review.html"};
   if(!refs.length) summary.review.push({code:"NO_REFERENCE_IMAGE",slides:ids});
+  const reviewIds=new Set(summary.review.flatMap(h=>h.slides||[]));
+  const theme=summary.theme;
+  const switches=new Set(theme?.changes.filter(c=>!c.allowed).map(c=>c.to));
+  const strip=report.slides.map(s=>{
+    const bg=s.review?.background;
+    const color=/^[0-9a-f]{6}$/i.test(bg)?"#"+bg:"transparent";
+    const label=escape(s.slideId);
+    return '<a href="#page-'+label+'"><span style="display:block;height:24px;border:1px solid #aaa;background:'+color+
+      '"></span>'+label+(switches.has(s.slideId)?" ↕":"")+'</a>';
+  }).join("");
+  summary.direction.recheck=ids.filter(id=>reviewIds.has(id));
+  summary.direction.completeDeck=!summary.partial;
   const figure=(file,label)=>'<figure><figcaption>'+escape(label)+'</figcaption><a href="'+escape(file)+
     '"><img loading="lazy" src="'+escape(file)+'"></a></figure>';
   const drafts=[];
@@ -106,7 +118,7 @@ export async function directionBoard(temp,project,images,report,summary,plan) {
     const refFiles=refs.filter(c=>c.id===id);
     const hints=summary.review.filter(h=>h.slides?.includes(id)).map(h=>h.code);
     const scan=report.slides.find(s=>s.slideId===id)?.review?.visual;
-    blocks.push('<section><h2>'+escape(id)+(sample.includes(id)?" · 代表页":"")+
+    blocks.push('<section id="page-'+escape(id)+'"><h2>'+escape(id)+(sample.includes(id)?" · 代表页":"")+
       '</h2><div class="row">'+figure(file,"静态全貌")+figure("no-text-"+id+".png","隐藏文字")+'</div>'+
       refFiles.map(c=>{
         const end=c.step==="static"?id:id+"-step"+c.step;
@@ -124,6 +136,10 @@ export async function directionBoard(temp,project,images,report,summary,plan) {
     '<h1>先看画面，再核对设计意图</h1><p>主体在哪里？隐藏文字后还有哪些关系？动作改变了什么？</p>'+
     '<p>共 '+ids.length+' 页，图片对照 '+referenced.length+' 页，对象核对 '+matched.length+' 页。'+
     (pending.length?"待补充 · "+escape(pending.join("、")):"材料已登记，仍需看图判断。")+'</p>'+
+    '<h2>整稿节奏</h2><p>'+(theme?'相邻背景可比较 '+theme.measured+' 对，主题或亮度切换 '+theme.switches+
+      ' 次。↕ 标出未声明的切换。':'当前为局部预览，完整渲染后再看跨页节奏。')+'</p>'+
+    '<nav style="display:grid;grid-template-columns:repeat(auto-fit,minmax(60px,1fr));gap:6px">'+strip+'</nav>'+
+    '<p>待复看 · '+escape(summary.direction.recheck.join("、")||"暂无程序提示")+'</p>'+
     '<div class="row">'+drafts.join("")+'</div><details><summary>看完后展开设计记录</summary>'+
     [...fields].map(([k,v])=>'<p>'+escape(k)+' · '+escape(v)+'</p>').join("")+'</details>'+blocks.join("")+'</html>';
   await writeFile(path.join(temp,"art-review.html"),html);

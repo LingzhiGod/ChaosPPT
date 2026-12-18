@@ -100,6 +100,8 @@ try {
   assert(boards.ok);
   const review=await json(".chaosppt-preview/summary.json");
   assert.equal(review.direction.coverage.referencePages,1);
+  assert.equal(review.direction.completeDeck,true);
+  assert.match(await readFile(file(".chaosppt-preview/art-review.html"),"utf8"),/整稿节奏/);
   assert(review.direction.pending.includes("两个方案文件内容相同"));
   const html=await readFile(file(".chaosppt-preview/art-review.html"),"utf8");
   assert.match(html,/隐藏文字/);
@@ -115,6 +117,7 @@ try {
   for(const code of ["REFERENCE_ASSET_LOSS","REFERENCE_STRUCTURE_LOSS","STYLE_DRIFT"])
     assert(comparison.some(c=>c.hints.some(h=>h.code===code)),code);
   const result=await buildProject(root,{formats:["pptx","html"],summary:true,scale:1});
+  assert.equal(result.delivery.boards,"stale-or-invalid");
   assert.equal(result.pptxMode,"editable");
   assert.equal(result.editability.text,1);
   assert.equal(result.visualEffects.localImages.length,3);

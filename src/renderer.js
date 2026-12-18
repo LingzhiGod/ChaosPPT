@@ -19,7 +19,7 @@ import { browserOptions } from "./browser.js";
 import { PDFDocument } from "pdf-lib";
 import {offlineDeck} from "./offline.js";
 import pptxgen from "pptxgenjs";
-import { engineVersion, loadProject } from "./project.js";
+import { engineVersion, loadProject, safeFile } from "./project.js";
 import { startServer, projectFingerprint } from "./server.js";
 import { prepareMedia, captureMedia, captureBackground } from "./media.js";
 import { inspectDOM, matchingStyles } from "./diagnostics.js";
@@ -33,7 +33,7 @@ import { finalizeEditablePackage } from "./editable/package.js";
 import { writeEditableScene } from "./editable/write.js";
 import { validateMotionDeck } from "./motion/resolve.js";
 import { applyNativeMotion } from "./motion/pptx.js";
-import { verifyDirectory } from "./verify.js";
+import { verifyDirectory, verifyProject } from "./verify.js";
 const sha = (buffer) => createHash("sha256").update(buffer).digest("hex");
 function withDeadline(promise, ms, message) {
   let timer;
@@ -720,6 +720,25 @@ export async function buildProject(
       payload.cues="cues.md";
     }
     if(preservation) payload.preservation=preservation;
+    if(formats.length&&(summary||policy.task)){
+      // Never count a stale or partial board as coverage for the current export.
+      let boardsStatus="missing";
+      try{
+        const preview=await verifyProject(root,{preview:true});
+        const folder=path.join(root,".chaosppt-preview");
+        const manifest=JSON.parse(await readFile(await safeFile(folder,"build.json"),"utf8"));
+        if(preview.partial) boardsStatus="partial";
+        else if(!manifest.directionFingerprint) boardsStatus="not-boards";
+        else{
+          await safeFile(folder,"art-review.html");
+          const board=JSON.parse(await readFile(await safeFile(folder,"summary.json"),"utf8"));
+          boardsStatus=board.direction?.status==="recorded"?"recorded":"pending";
+        }
+      }catch(e){if(e.code!=="ENOENT") boardsStatus="stale-or-invalid";}
+      payload.delivery={task:policy.task,boards:boardsStatus,reviewSignals:payload.review?.length,
+        source:preservation?"compared":"not-compared",motionReviewPages:preservation?.motionReview.length,
+        officePlayback:"not-tested"};
+    }
     if (boards) await directionBoard(temp,project,images,report,payload,plan);
     if (summary && !formats.length) {
       await writePreviewIndex(temp, project.manifest, images, payload);
