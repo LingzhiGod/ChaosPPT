@@ -41,6 +41,8 @@ export async function projectFingerprint(root, files, { project, boards = false,
     if (design) {
       const { file, source } = design.input;
       const deps = new Set([file,...(design.inputs?.keys() ?? [])]);
+      try {await safeFile(root,"workflow.json");deps.add("workflow.json");}
+      catch(e){if(e.code!=="ENOENT") throw e;}
       for (const page of design.pages.values()) {
         if (boards && page.slide.ref) deps.add(page.slide.ref);
         if (boards) for(const frame of page.slide.frames??[]) deps.add(frame.file);

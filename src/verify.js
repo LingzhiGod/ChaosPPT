@@ -1,3 +1,5 @@
+import {workflow,protection} from "./workflow.js";
+import {compareSource} from "./source-diff.js";
 import {brief} from "./direction.js";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -325,7 +327,7 @@ export async function verifyDirectory(directory) {
     ],
   };
 }
-export async function verifyProject(root, { preview = false } = {}) {
+export async function verifyProject(root, { preview = false, original } = {}) {
   const p = await loadProject(root);
   const dist = path.join(p.root, "dist");
   const previewDir = path.join(p.root, ".chaosppt-preview");
@@ -343,6 +345,14 @@ export async function verifyProject(root, { preview = false } = {}) {
     "source changed since build",
   );
   if(build.directionFingerprint) check((await brief(p.root)).digest===build.directionFingerprint,"visual brief or concepts changed");
+  if(build.originalHash&&!original) throw Error("Recheck protected output with --original SOURCE.pptx");
+  if(original&&build.originalHash) check(build.originalHash===sha(await readFile(original)),"original changed since export");
+  const preserve=directory===dist||original?protection(await workflow(p.root),original):undefined;
+  if(preserve){
+    check(result.formats.includes("pptx"),"PPTX required for source comparison");
+    result.preservation=await compareSource(original,await safeFile(directory,"deck.pptx"),preserve);
+    result.ok=result.preservation.ok;
+  }
   const originals=new Map(p.manifest.slides.map(s=>[s.id,s]));
   for(const slide of build.slides) if(slide.notesSha256)
     check(originals.has(slide.id)&&sha(normalizeNotes(notesText(originals.get(slide.id))))===slide.notesSha256,

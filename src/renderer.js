@@ -1,3 +1,5 @@
+import {workflow,protection} from "./workflow.js";
+import {compareSource} from "./source-diff.js";
 import {notesText,normalizeNotes} from "./presentation-parts.js";
 import {brief,directionBoard,presenterCues} from "./direction.js";
 import path from "node:path";
@@ -269,7 +271,7 @@ export async function inspectProject(root, options = {}) {
   });
   const result = { project: project.root, ...report };
   if (options.summary)
-    return compactReport({ ...result, partial: report.slides.length < project.manifest.slides.length });
+    return compactReport({ ...result, themePolicy:(await workflow(project.root)).theme, partial: report.slides.length < project.manifest.slides.length });
   return result;
 }
 export async function publish(root, temp, target) {
@@ -305,6 +307,7 @@ export async function publish(root, temp, target) {
 export async function buildProject(
   root,
   {
+    original,
     formats = [],
     pdfMode = "vector",
     pptxMode,
@@ -332,6 +335,12 @@ export async function buildProject(
   const project = await loadProject(root);
   pptxMode ??= project.design && formats.includes("pptx") ? "editable" : "compatible";
   root = project.root;
+  const policy=await workflow(root);
+  const preserve=formats.length?protection(policy,original):undefined;
+  if(preserve&&!formats.includes("pptx")) throw Error("Protected delivery requires PPTX in --format");
+  if(original&&path.resolve(original).toLowerCase().startsWith(path.join(root,"dist").toLowerCase()+path.sep))
+    throw Error("Keep the original outside generated dist");
+  const originalHash=preserve?sha(await readFile(original)):undefined;
   if (formats.includes("html") && !project.design && motionMode !== "static")
     throw Error("Live offline export requires design.dsl or design.json. For custom HTML use --motion-mode static.");
   const lockPath = path.join(root, ".chaosppt-build.lock");
@@ -654,6 +663,7 @@ export async function buildProject(
       version: 1,
       engine: engineVersion,
       sourceFingerprint: fingerprint,
+      ...(originalHash?{originalHash}:{}),
       ...(plan ? {directionFingerprint:plan.digest} : {}),
       ...(project.design ? { inputScope: boards ? "design-boards" : "design" } : {}),
       ...(cache ? { previewCache: cache.common, reportHash: sha(reportBytes) } : {}),
@@ -679,6 +689,13 @@ export async function buildProject(
       "ChaosPPT generated output\n",
     );
     if (report.ok) await verifyDirectory(temp);
+    let preservation;
+    if(preserve){
+      preservation=await compareSource(original,path.join(temp,"deck.pptx"),preserve);
+      if(originalHash!==sha(await readFile(original))) throw Error("Original changed during export");
+      if(!preservation.ok) throw Object.assign(Error("Verification failed: protected source changes"),{report:preservation});
+      await writeFile(path.join(temp,"preservation.json"),JSON.stringify(preservation,null,2));
+    }
     const target = formats.length ? "dist" : ".chaosppt-preview";
     const out = path.join(root, target);
     const response = {
@@ -696,12 +713,13 @@ export async function buildProject(
       images: images.map((i) => path.join(out, i.file)),
     };
     const payload = summary ? compactReport({
-      ...response, motionMode: (formats.includes("pptx") || formats.includes("html")) ? motionMode : undefined,
+      ...response, themePolicy:policy.theme, motionMode: (formats.includes("pptx") || formats.includes("html")) ? motionMode : undefined,
     }, conversion.slides) : response;
     if((boards||formats.includes("pptx")||formats.includes("html"))&&effectiveMotion.length&&motionMode!=="static"){
       await writeFile(path.join(temp,"cues.md"),presenterCues(project.manifest,effectiveMotion,project.design));
       payload.cues="cues.md";
     }
+    if(preservation) payload.preservation=preservation;
     if (boards) await directionBoard(temp,project,images,report,payload,plan);
     if (summary && !formats.length) {
       await writePreviewIndex(temp, project.manifest, images, payload);
