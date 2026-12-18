@@ -3,6 +3,7 @@ import path from "node:path";
 import {unzipSync} from "fflate";
 import {parsePart,children,child,attr,descendants,internalLinks,speakerNotes,bodyText} from "./presentation-parts.js";
 import {writeCatalog} from "./study-catalog.js";
+import {readMotion,representativePages} from "./study-motion.js";
 import {geometry} from "./study-geometry.js";
 import {readTable,readChart} from "./study-data.js";
 
@@ -83,9 +84,10 @@ export async function study(input,out) {
       }
     }
     walk(descendants(slide,"spTree")[0],[unit,0,0,unit,0,0]);
-    slides.push({id:"s"+(slides.length+1),objects,notes:speakerNotes(parts,file,relationships),warnings,
+    const motion=readMotion(slide,objects,size,warnings);
+    slides.push({motion,id:"s"+(slides.length+1),objects,notes:speakerNotes(parts,file,relationships),warnings,
       colors:[...new Set(descendants(slide,"srgbClr").map(c=>attr(c,"val")))],
-      effects:descendants(slide,"cTn").filter(n=>n.hasAttribute("presetID")).length});
+      effects:motion.effects.length});
   }
   if (!slides.length) throw Error("No slides");
   // Keep existing bitmap IDs stable when a vector alternative is available.
@@ -94,8 +96,9 @@ export async function study(input,out) {
   await mkdir(dest);
   await mkdir(path.join(dest,"media"));
   for(const [part,name] of assets) await writeFile(path.join(dest,name),parts[part],{flag:"wx"});
-  await writeFile(path.join(dest,"study.json"),JSON.stringify({size,slides},null,2));
-  const counts=await writeCatalog(dest,slides,assets,parts,size);
-  return {ok:true,output:dest,...counts,pages:slides.length,assets:assets.size,
+  const representatives=representativePages(slides);
+  await writeFile(path.join(dest,"study.json"),JSON.stringify({size,slides,representatives},null,2));
+  const counts=await writeCatalog(dest,slides,assets,parts,size,representatives);
+  return {ok:true,output:dest,representatives,...counts,pages:slides.length,assets:assets.size,
     objects:slides.reduce((sum,s)=>sum+s.objects.length,0)};
 }

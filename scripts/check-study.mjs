@@ -26,7 +26,7 @@ const root=await mkdtemp(path.join(os.tmpdir(),"chaos-study-"));
 const part=(name,contents)=>[name,strToU8(contents)];
 const body=s=>'<txBody><p><r><t>'+s+'</t></r></p></txBody>';
 const shape=(id,content)=>'<graphicFrame><cNvPr id="'+id+'"/>'+content+'</graphicFrame>';
-const event='<cTn presetID="4"/>';
+const event='<cTn presetID="4"><childTnLst><animMotion path="M 0 0 L -1 0"><cBhvr><cTn dur="1000"/><tgtEl><spTgt spid="4"/></tgtEl></cBhvr></animMotion></childTnLst></cTn>';
 const rels=(...entries)=>'<Relationships>'+entries.map(([Id,Target,type,mode="Internal"])=>
   '<Relationship Id="'+Id+'" Target="'+Target+'" Type="test/'+type+'" TargetMode="'+mode+'"/>').join("")+'</Relationships>';
 const files=Object.fromEntries([
@@ -39,7 +39,7 @@ const files=Object.fromEntries([
     shape(2,'<tbl><tblGrid><gridCol w="12"/><gridCol w="34"/></tblGrid><tr h="9"><tc gridSpan="2">'+
       body("A &amp; B</t></r><br/><r><t>C")+'</tc><tc hMerge="1"/></tr></tbl>')+
     shape(3,'<chart r:id="C"/>')+
-    '<pic><cNvPr id="4"/><blipFill><blip r:embed="I"><svgBlip r:embed="V"/></blip><srcRect l="-25000" r="5%"/></blipFill></pic>'+
+    '<pic><cNvPr id="4"/><spPr><xfrm><off x="1635" y="0"/><ext cx="90" cy="90"/></xfrm></spPr><blipFill><blip r:embed="I"><svgBlip r:embed="V"/></blip><srcRect l="-25000" r="5%"/></blipFill></pic>'+
     '</spTree><mc:AlternateContent><mc:Choice>'+event.repeat(2)+'</mc:Choice><mc:Fallback>'+event.repeat(2)+'</mc:Fallback></mc:AlternateContent></slide>'),
   part("ppt/charts/z.xml",'<chartSpace><chart><plotArea><barChart><ser><tx><v>Q</v></tx>'+
     '<cat><strRef><f>uncached</f></strRef></cat><val><numLit><formatCode>0%</formatCode>'+
@@ -56,10 +56,15 @@ try {
   assert.equal(page.effects,2);
   assert.equal(page.notes,"Speaker");
   const [a,b,c]=page.objects;
+  assert.deepEqual(c.motion.effects,[1,2]);
+  assert.equal(c.motion.authoredOffCanvas,true);
+  assert.equal(c.motion.paths[0].durationMs,1000);
+  assert.deepEqual(page.motion.effects[1].targets,["o4"]);
   assert.deepEqual(c.crop,{l:-.25,t:0,r:.05,b:0});
   assert.equal(c.asset,"media/image-1.png");
   assert.equal(c.vector,"media/image-2.svg");
   const index=JSON.parse(await readFile(path.join(out,"index.json"),"utf8"));
+  assert.equal(index.representatives[0].reasons.paths,2);
   assert.deepEqual(index.media[1].size,[60,90]);
   assert.equal(index.media[1].uses[0].fallback,c.asset);
   assert.deepEqual(JSON.parse(await readFile(path.join(out,"pages/s1.json"),"utf8")),page);

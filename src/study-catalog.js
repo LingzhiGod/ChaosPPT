@@ -12,7 +12,7 @@ function preview(file,use){
     '%;left:'+(-100*l/w)+'%;top:'+(-100*t/h)+'%"></div>';
 }
 
-export async function writeCatalog(dest,slides,assets,parts,size){
+export async function writeCatalog(dest,slides,assets,parts,size,representatives){
   const media=new Map(),pages=[],cards=[];
   for(const [part,file] of assets){
     const item={file,uses:[]};
@@ -54,7 +54,7 @@ export async function writeCatalog(dest,slides,assets,parts,size){
         (u.vector||u.fallback?' ↔ '+(u.vector||u.fallback).slice(6):"")+'</p>'+
         (u.crop?preview(file,u):"")).join("")+'</section>');
   }
-  await write("index.json",{size,counts,pages,media:[...media.values()]});
+  await write("index.json",{size,counts,representatives,pages,media:[...media.values()]});
   await writeFile(path.join(dest,"index.html"),'<!doctype html><html lang="zh"><meta charset="utf-8">'+
     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src \'self\' file:; style-src \'unsafe-inline\'">'+
     '<title>原稿素材索引</title><style>body{font:15px system-ui;background:#f2f2ef;padding:3vw;color:#172727}'+
@@ -62,6 +62,7 @@ export async function writeCatalog(dest,slides,assets,parts,size){
     'section>img{width:100%;height:180px;object-fit:contain;background:#ddd}div{position:relative;overflow:hidden;width:100%}'+
     'a{color:#025e65}nav{line-height:2}</style><h1>原稿素材索引</h1><p>'+pages.length+' 页 · '+media.size+
     ' 份素材 · '+counts.crops+' 处裁切 · '+counts.warnings+' 条提示　<a href="index.json">对象与尺寸明细</a></p>'+
+    '<p>建议先看 '+representatives.map(p=>'<a href="pages/'+p.id+'.json">'+p.id+'</a> '+Object.entries(p.reasons).map(([k,v])=>k+' '+v).join(' · ')).join('　')+'</p>'+
     '<nav>'+pages.map(p=>'<a href="'+p.file+'">'+p.id+'</a>').join("　")+'</nav>'+
     '<p>上方为原图，下方按使用位置展示裁切，未模拟旋转、蒙版和叠放。</p><main>'+cards.join("")+'</main></html>');
   return counts;
