@@ -1,4 +1,4 @@
-import {themeReview} from "./theme-review.js";
+import {themeReview,luminance} from "./theme-review.js";
 import {composition,visualAdvice} from "./visual-review.js";
 // Design hints never change diagnostic status. Keep measurements in the local report.
 function groups(items, key) {
@@ -76,6 +76,21 @@ function reviewDeck(slides, summary) {
     p=>[p.code,p.element,p.factor].join("/"))) {
     const {code,element,factor} = g[0];
     add(code,g,{element,factor});
+  }
+  for(const page of slides){
+    const seen=new Set();
+    for(const hint of page.layoutHints||[]){
+      let item=hint;
+      if(hint.code==="CONTRAST_SAMPLE"){
+        const values=[luminance(hint.fg),luminance(hint.bg)];
+        const ratio=(Math.max(...values)+.05)/(Math.min(...values)+.05);
+        if(ratio>=3) continue;
+        item={...hint,code:"LOW_TEXT_CONTRAST",ratio:+ratio.toFixed(2)};
+      }
+      const key=JSON.stringify(item);
+      if(!seen.has(key)) advice.push({...item,slides:[page.slideId]});
+      seen.add(key);
+    }
   }
   for (const g of groups(notes.filter(n => n.echo), n => n.element))
     add("CAPTION_REPEATS_TITLE", g, { element: g[0].element });

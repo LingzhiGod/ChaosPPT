@@ -15,6 +15,25 @@ export function inspectDOM(review = false) {
       message,
       ...extra,
     });
+  const hints=[];
+  const contrastSamples=new Set();
+  // One sample per visible text run. Never assume white behind photos or gradients.
+  function contrast(element,control,box){
+    if(contrastSamples.has(element)) return;
+    contrastSamples.add(element);
+    const stack=document.elementsFromPoint(box.x+box.width/2,box.y+box.height/2);
+    if(!stack.includes(element)) return;
+    for(const layer of stack.slice(stack.indexOf(element))){
+      const style=getComputedStyle(layer);
+      if(style.opacity!=="1"||style.mixBlendMode!=="normal"||style.filter!=="none"||
+          style.backgroundImage!=="none"||layer.matches("img,svg,svg *,canvas,video")) return;
+      if(style.backgroundColor==="rgba(0, 0, 0, 0)") continue;
+      const rgb=v=>v.match(/^rgb\((\d+), (\d+), (\d+)\)$/)?.slice(1).map(n=>Number(n).toString(16).padStart(2,"0")).join("");
+      const fg=rgb(getComputedStyle(element).color),bg=rgb(style.backgroundColor);
+      if(fg&&bg) hints.push({code:"CONTRAST_SAMPLE",element:ownerId(control),fg,bg});
+      break;
+    }
+  }
   const roots = document.querySelectorAll(".slide");
   if (roots.length !== 1)
     issue(
@@ -106,6 +125,7 @@ export function inspectDOM(review = false) {
       for (const t of range.getClientRects()) {
         if (checkOverlap && t.width && t.height)
           lines.push({ control, rect: t });
+        if(review&&control&&t.width&&t.height) contrast(e,control,t);
         let ancestor = e;
         while (ancestor && ancestor !== document.body) {
           const a = getComputedStyle(ancestor),
@@ -147,21 +167,55 @@ export function inspectDOM(review = false) {
       });
     }
   }
+  // Compare nearest text fragments of different controls. Positive, tiny gaps
+  // are suggestions only. Explicit overlaps and already intersecting runs are excluded.
+  if(review){
+    const seen=new Set();
+    for(let i=0;i<lines.length;i++){
+      const {control,rect:a}=lines[i];
+      for(let j=i+1;j<lines.length;j++){
+        const {control:other,rect:b}=lines[j];
+        if(b.top>a.bottom+a.height*.16) break;
+        if(control===other) continue;
+        const key=[control.dataset.pptxId,other.dataset.pptxId].sort().join(":");
+        if(seen.has(key)||reported.has(key)) continue;
+        const size=Math.min(a.height,b.height);
+        const dx=Math.max(a.left,b.left)-Math.min(a.right,b.right),dy=b.top-a.bottom;
+        const gap=dx<-size*.65?dy:dy<-size*.65?dx:Infinity;
+        if(gap<0||gap>=size*.14) continue;
+        seen.add(key);
+        hints.push({code:"TIGHT_TEXT_GAP",element:ownerId(control),other:ownerId(other),px:+gap.toFixed(1)});
+      }
+    }
+  }
   // A narrow final line after a long one is a review hint. Ignore deliberate
   // line breaks, rotated labels and rich runs whose individual fragments lie.
   const orphans = [];
   if (review && root) {
     for (const e of root.querySelectorAll('[data-pptx="text"]')) {
-      if (e.childElementCount || e.textContent.trim().length < 5) continue;
-      const s = getComputedStyle(e);
-      if (s.rotate !== "none" || s.visibility !== "visible") continue;
-      const range = document.createRange();
-      range.selectNodeContents(e);
-      const rects = [...range.getClientRects()].filter(r => r.width > 0);
-      const em = parseFloat(s.fontSize);
-      if (rects.length > 1 && rects.at(-1).width <= em * 1.25 &&
-          rects.at(-2).width >= em * 3)
-        orphans.push(e.dataset.pptxId);
+      if(e.querySelector("br")||e.textContent.trim().length<4) continue;
+      const s=getComputedStyle(e);
+      if(s.rotate!=="none"||s.visibility!=="visible"||s.writingMode!=="horizontal-tb"||
+        (s.whiteSpace.startsWith("pre")&&e.textContent.includes("\n"))) continue;
+      const rows=[];
+      const walker=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);
+      const range=document.createRange();
+      for(let node=walker.nextNode();node;node=walker.nextNode()){
+        if(!node.textContent.trim()) continue;
+        range.selectNodeContents(node);
+        for(const rect of range.getClientRects()){
+          if(!rect.width) continue;
+          const prev=rows.at(-1);
+          if(prev&&rect.top<prev.bottom-rect.height*.5) prev.width+=rect.width;
+          else rows.push({width:rect.width,bottom:rect.bottom});
+        }
+      }
+      const em=parseFloat(s.fontSize);
+      if(rows.length>1&&rows.at(-1).width<=em*1.25&&rows.at(-2).width>=em*2.9){
+        if(/\p{Script=Han}$/u.test(e.textContent.trim()))
+          hints.push({code:"CJK_ORPHAN",element:ownerId(e)});
+        else orphans.push(e.dataset.pptxId);
+      }
     }
   }
   return {
@@ -169,6 +223,7 @@ export function inspectDOM(review = false) {
     title: slide.title || slide.id,
     issues,
     elements,
+    ...(hints.length?{layoutHints:hints}:{}),
     ...(orphans.length ? { orphans } : {}),
   };
 }
